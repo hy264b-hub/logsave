@@ -1,3 +1,5 @@
+import * as notion from './notion.js';
+import { getSettings, saveSettings } from './settings.js';
 import { addEntry, loadEntries, moveOwner, removeEntry, updateEntry } from './storage.js';
 
 const getContext = () => SillyTavern.getContext();
@@ -26,16 +28,6 @@ function iconButton(icon, label, onClick) {
     );
     button.addEventListener('click', () => guard(onClick));
     return button;
-}
-
-function getSettings() {
-    return { removal: 'none', fontSize: 16, ...getContext().extensionSettings.logsave };
-}
-
-function saveSettings(patch) {
-    const context = getContext();
-    context.extensionSettings.logsave = { ...getSettings(), ...patch };
-    context.saveSettingsDebounced();
 }
 
 function empty(icon, text) {
@@ -99,6 +91,14 @@ function createEntry(messages, { title, category }) {
     };
 }
 
+async function storeEntry(entry) {
+    await addEntry(entry);
+    if (getSettings().notion.auto && notion.isReady()) {
+        // 노션이 느리거나 실패해도 아카이브 저장은 이미 끝났으므로 기다리지 않는다.
+        guard(() => sendToNotion(entry));
+    }
+}
+
 // ---------------------------------------------------------------- 채팅에서 옮기기
 
 /**
@@ -128,7 +128,7 @@ async function archiveMessages(ids, { title, category, removal }) {
     });
 
     const entry = createEntry(copies, { title, category });
-    await addEntry(entry);
+    await storeEntry(entry);
 
     if (removal === 'none') return entry;
 
@@ -288,6 +288,74 @@ function downloadMarkdown(entries, name) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
+// ---------------------------------------------------------------- 노션
+
+/** 보내고, 만들어진 페이지 주소를 로그에 적어 둔다. */
+async function sendToNotion(entry) {
+    const notionUrl = await notion.sendEntry(entry, getOwnerName(entry));
+    return await updateEntry(entry.id, { notionUrl });
+}
+
+/** 설정이 안 되어 있으면 설정 창을 먼저 연다. */
+async function ensureNotion() {
+    return notion.isReady() || await openNotionSettings();
+}
+
+/** @returns {Promise<boolean>} 연결을 확인하고 저장했는지 */
+async function openNotionSettings() {
+    if (!notion.isSupported()) {
+        throw new Error('노션 연동에는 더 새로운 실리태번이 필요합니다. 실리태번을 업데이트해 주세요');
+    }
+    const { Popup, POPUP_TYPE, POPUP_RESULT } = getContext();
+    const settings = getSettings().notion;
+
+    const link = el('input', { type: 'url', className: 'logsave_input', id: 'logsave_notion_page', value: settings.pageUrl, placeholder: 'https://www.notion.so/...' });
+    const auto = el('input', { type: 'checkbox', checked: settings.auto });
+    const guide = el('a', { href: 'https://www.notion.so/profile/integrations', target: '_blank', rel: 'noopener', textContent: '노션 통합 페이지' });
+    const content = el('div', { className: 'logsave_dialog logsave_notion' },
+        el('h3', { textContent: '노션 연동' }),
+        el('ol', {},
+            el('li', {}, guide, '에서 새 통합을 만들고 토큰을 복사합니다.'),
+            el('li', {}, '아래 버튼을 눌러 토큰을 저장합니다.', notion.createKeyButton()),
+            el('li', {}, '로그를 모을 노션 페이지의 ⋯ 메뉴 → 연결에서 만든 통합을 추가합니다.'),
+            el('li', {}, el('label', { htmlFor: link.id, textContent: '그 페이지의 링크를 붙여 넣습니다.' }), link),
+        ),
+        el('label', { className: 'logsave_check' }, auto, '앞으로 저장하는 로그를 노션에도 자동으로 보내기'),
+    );
+
+    let saved = false;
+    await new Popup(content, POPUP_TYPE.CONFIRM, '', {
+        okButton: '연결 확인', cancelButton: '닫기', leftAlign: true,
+        // 연결에 실패하면 입력한 내용을 고칠 수 있도록 창을 닫지 않는다.
+        onClosing: async (popup) => {
+            if (popup.result !== POPUP_RESULT.AFFIRMATIVE) return true;
+            saved = await guard(async () => {
+                const pageId = notion.parsePageId(link.value);
+                if (!pageId) throw new Error('노션 페이지 링크가 올바르지 않습니다');
+                await notion.checkPage(pageId);
+                const { folders } = getSettings().notion;
+                saveSettings({ notion: { pageId, pageUrl: link.value.trim(), auto: auto.checked, folders: pageId === settings.pageId ? folders : {} } });
+                toastr.success('노션과 연결했습니다');
+                return true;
+            }) ?? false;
+            return saved;
+        },
+    }).show();
+    return saved;
+}
+
+/** @returns {Promise<'notion'|'file'|null>} */
+async function askExportTarget(count) {
+    const { Popup, POPUP_TYPE, POPUP_RESULT } = getContext();
+    const content = el('div', { className: 'logsave_dialog' },
+        el('h3', { textContent: `로그 ${count}개 내보내기` }),
+        el('span', { textContent: '노션으로 보내면 이미 보낸 로그는 건너뜁니다.' }),
+    );
+    const result = await new Popup(content, POPUP_TYPE.CONFIRM, '', { okButton: '노션', cancelButton: '마크다운 파일', leftAlign: true }).show();
+    if (result === POPUP_RESULT.AFFIRMATIVE) return 'notion';
+    return result === POPUP_RESULT.NEGATIVE ? 'file' : null;
+}
+
 async function copyText(text) {
     if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
@@ -385,6 +453,7 @@ async function openArchive() {
             railButton('캐릭터 목록', !owner, () => openOwner(null), el('i', { className: 'fa-solid fa-house' })),
             el('div', { className: 'logsave_people' }, ...people.map(person =>
                 railButton(person.name, person.key === owner?.key, () => openOwner(person), avatar(person.key, person.name)))),
+            railButton('노션 연동', false, () => guard(openNotionSettings), el('i', { className: 'fa-solid fa-link' })),
             railButton('닫기', false, () => popup.okButton.click(), el('i', { className: 'fa-solid fa-xmark' })),
         );
     }
@@ -398,10 +467,12 @@ async function openArchive() {
             ),
         );
         if (owner && count) {
-            header.append(iconButton('fa-file-export', '모두 내보내기', () => {
+            header.append(iconButton('fa-file-export', '모두 내보내기', async () => {
                 const visible = getVisible();
                 if (!visible.length) throw new Error('내보낼 로그가 없습니다');
-                downloadMarkdown(visible, `로그 아카이브 - ${owner.name}`);
+                const target = await askExportTarget(visible.length);
+                if (target === 'file') downloadMarkdown(visible, `로그 아카이브 - ${owner.name}`);
+                if (target === 'notion') await sendAllToNotion(visible);
             }));
         }
     }
@@ -421,6 +492,27 @@ async function openArchive() {
             });
             return chip;
         }));
+    }
+
+    async function sendAllToNotion(targets) {
+        if (!await ensureNotion()) return;
+        const pending = targets.filter(x => !x.notionUrl);
+        if (!pending.length) return void toastr.info('모두 이미 노션에 있습니다');
+
+        const progress = toastr.info(`0 / ${pending.length}`, '노션으로 보내는 중', { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false });
+        let done = 0;
+        try {
+            for (const entry of pending) {
+                entries = await sendToNotion(entry);
+                progress.find('.toast-message').text(`${++done} / ${pending.length}`);
+            }
+            toastr.success(`${done}개를 노션으로 보냈습니다`);
+        } catch (error) {
+            throw new Error(`${done}개를 보낸 뒤 멈췄습니다. ${error.message}`);
+        } finally {
+            progress.remove();
+            renderDetail();
+        }
     }
 
     function renderFolders() {
@@ -520,6 +612,7 @@ async function openArchive() {
             el('div', { className: 'logsave_meta' },
                 field('category', 'input', '분류 추가'),
                 el('small', { textContent: formatDate(entry.savedAt, { year: 'numeric', month: 'long', day: 'numeric' }) }),
+                entry.notionUrl ? el('a', { href: entry.notionUrl, target: '_blank', rel: 'noopener', textContent: '노션에서 열기' }) : null,
             ),
             field('memo', 'textarea', '메모 남기기'),
             ...messages,
@@ -544,6 +637,13 @@ async function openArchive() {
             el('div', { className: 'logsave_actions' },
                 iconButton('fa-copy', '복사', () => copyText(current().messages.map(x => x.mes).join('\n\n'))),
                 iconButton('fa-file-arrow-down', '내보내기', () => downloadMarkdown([current()], current().title)),
+                iconButton('fa-paper-plane', '노션', async () => {
+                    if (!await ensureNotion()) return;
+                    if (current().notionUrl && !await Popup.show.confirm('노션에 다시 보내기', '이미 보낸 로그입니다. 새 페이지로 한 번 더 만들까요?')) return;
+                    entries = await sendToNotion(current());
+                    toastr.success('노션으로 보냈습니다');
+                    if (selectedId === entry.id) renderDetail();
+                }),
                 iconButton('fa-reply', '채팅에 넣기', () => restoreEntry(current())),
                 iconButton('fa-trash-can', '삭제', async () => {
                     if (!await Popup.show.confirm('아카이브에서 삭제', '되돌릴 수 없습니다. 삭제할까요?')) return;
@@ -604,7 +704,7 @@ function registerCommands() {
             if (!text) throw new Error('/logsave-text: 저장할 내용이 비어 있습니다');
             const message = { name: getContext().name2, is_user: false, is_system: false, mes: text, send_date: new Date().toISOString(), extra: {} };
             const entry = createEntry([message], args);
-            await addEntry(entry);
+            await storeEntry(entry);
             toastr.success(entry.title, '아카이브에 저장했습니다');
             return entry.id;
         },
@@ -654,5 +754,8 @@ jQuery(() => {
     // 캐릭터 이름을 바꾸면 카드 파일명도 바뀌므로, 보관한 글이 따라가게 한다.
     const { eventSource, eventTypes } = getContext();
     eventSource.on(eventTypes.CHARACTER_RENAMED, (oldAvatar, newAvatar) =>
-        guard(() => moveOwner(`char:${oldAvatar}`, `char:${newAvatar}`)));
+        guard(() => {
+            notion.moveFolder(`char:${oldAvatar}`, `char:${newAvatar}`);
+            return moveOwner(`char:${oldAvatar}`, `char:${newAvatar}`);
+        }));
 });

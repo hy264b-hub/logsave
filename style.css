@@ -676,7 +676,7 @@
 }
 
 /* 실리태번의 체크박스 모양 대신 브라우저 기본 모양을 쓴다. */
-.logsave_dialog .logsave_pick input[type="checkbox"] {
+.logsave_dialog input[type="checkbox"] {
     flex: none;
     width: 17px;
     height: 17px;
@@ -688,7 +688,7 @@
     filter: none;
 }
 
-.logsave_dialog .logsave_pick input[type="checkbox"]::before {
+.logsave_dialog input[type="checkbox"]::before {
     content: none;
 }
 
@@ -724,6 +724,52 @@
 .popup:has(.logsave_dialog) .popup-controls .popup-button-ok {
     background: var(--ls-accent);
     color: #fff;
+}
+
+/* ---------- 노션 ---------- */
+
+.logsave_archive a,
+.logsave_dialog a {
+    color: var(--ls-accent);
+    font-size: 14px;
+    text-decoration: underline;
+}
+
+.logsave_notion ol {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 0;
+    padding: 18px 18px 18px 38px;
+    border-radius: 16px;
+    background: var(--ls-card);
+    line-height: 1.55;
+    word-break: keep-all;
+}
+
+.logsave_dialog.logsave_notion .logsave_input {
+    margin-top: 8px;
+    background-color: var(--ls-soft);
+}
+
+.logsave_notion .menu_button {
+    width: fit-content;
+    margin: 8px 0 0;
+    padding: 9px 16px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--ls-accent-soft);
+    color: var(--ls-accent);
+    filter: none;
+    opacity: 1;
+}
+
+.logsave_check {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    padding: 6px 4px;
+    cursor: pointer;
 }
 
 /* ---------- 휴대폰: 화면을 가득 채우고 목록과 본문을 하나씩 보여 준다 ---------- */
