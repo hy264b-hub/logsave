@@ -63,24 +63,23 @@
 }
 
 /*
- * 캐릭터 그림에서 뽑은 색(--ls-hue)으로 화면 전체를 물들인다.
- * 밝기를 고정하고 색상만 바꾸므로 어떤 색이 와도 글씨가 또렷하다.
+ * 푸른색(--ls-hue) 하나로 화면 전체를 맞춘다.
  * 위의 고정 색은 oklch()를 모르는 오래된 브라우저에서 쓰인다.
  */
 @supports (color: oklch(0.5 0.1 200)) {
     .popup:has(.logsave_archive),
     .popup:has(.logsave_dialog) {
-        --ls-hue: 280;
-        --ls-bg: oklch(0.985 0.004 var(--ls-hue));
+        --ls-hue: 257;
+        --ls-bg: oklch(0.982 0.007 var(--ls-hue));
         --ls-card: #fff;
         --ls-soft: oklch(0.973 0.005 var(--ls-hue));
         --ls-line: oklch(0.92 0.009 var(--ls-hue));
         --ls-ink: oklch(0.27 0.035 var(--ls-hue));
         --ls-muted: oklch(0.5 0.035 var(--ls-hue));
-        --ls-accent: oklch(0.48 0.14 var(--ls-hue));
+        --ls-accent: oklch(0.52 0.17 var(--ls-hue));
         --ls-accent-soft: oklch(0.95 0.022 var(--ls-hue));
         --ls-body: oklch(0.36 0.028 var(--ls-hue));
-        --ls-quote: oklch(0.48 0.135 var(--ls-hue));
+        --ls-quote: oklch(0.48 0.15 var(--ls-hue));
         --ls-shadow: 0 10px 30px oklch(0.45 0.08 var(--ls-hue) / 16%);
     }
 
@@ -563,8 +562,8 @@
 }
 
 .logsave_archive .logsave_chip[aria-pressed="true"] {
-    background: oklch(0.52 0.13 var(--ls-hue));
-    box-shadow: 0 4px 12px oklch(0.52 0.13 var(--ls-hue) / 30%);
+    background: oklch(0.55 0.18 var(--ls-hue));
+    box-shadow: 0 4px 12px oklch(0.55 0.18 var(--ls-hue) / 30%);
     color: #fff;
     font-weight: 600;
 }

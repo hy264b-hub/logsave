@@ -1,7 +1,7 @@
 import { renderEmbeds } from './embed.js';
 import * as notion from './notion.js';
 import { getSettings, saveSettings } from './settings.js';
-import { getHue, getImageUrl, paintStatusBar, pickQuote, stripMarkup } from './theme.js';
+import { getImageUrl, paintStatusBar, pickQuote, stripMarkup } from './theme.js';
 import { addEntry, loadEntries, moveOwner, removeEntry, updateEntry } from './storage.js';
 
 const getContext = () => SillyTavern.getContext();
@@ -146,7 +146,22 @@ function isAutoTitled({ title, messages }) {
     return title === getAutoTitle(messages) || title === shorten(String(messages.at(-1).mes ?? '').slice(0, 4000), 30);
 }
 
-function createEntry(messages, { title, category }) {
+/**
+ * 채팅에서 보이는 모습의 HTML을 만든다. 정규식 스크립트가 만드는 상태창도 들어간다.
+ * @param {number} [messageId] 채팅에 있는 메시지면 그 번호. 깊이를 따지는 정규식이 채팅에서와 똑같이 적용된다
+ */
+function renderMessage(message, messageId = -1) {
+    return getContext().messageFormatting(message.extra?.display_text ?? message.mes, message.name, false, Boolean(message.is_user), messageId);
+}
+
+/** 저장해 둔 모습. 파일에서 읽은 HTML이므로 다시 정화한다. */
+function getSavedLook(entry, index) {
+    const html = entry.looks?.[index];
+    return typeof html === 'string' ? SillyTavern.libs.DOMPurify.sanitize(html, { FORCE_BODY: true }) : null;
+}
+
+/** @param {string[]} looks 메시지마다 저장할 때 보이던 모습 */
+function createEntry(messages, looks, { title, category }) {
     const owner = getOwner();
     const { uuidv4, getCurrentChatId } = getContext();
     return {
@@ -159,6 +174,7 @@ function createEntry(messages, { title, category }) {
         ownerName: owner.name,
         chatId: getCurrentChatId() ?? '',
         messages,
+        looks,
     };
 }
 
@@ -209,7 +225,8 @@ async function archiveMessages(ids, { title, category, removal }) {
         return copy;
     });
 
-    const entry = createEntry(copies, { title, category });
+    const looks = sorted.map((id, i) => renderMessage(originals[i], id));
+    const entry = createEntry(copies, looks, { title, category });
     await storeEntry(entry);
 
     if (removal === 'none') return entry;
@@ -340,7 +357,6 @@ async function openSaveDialog(messageId) {
     );
 
     const popup = new Popup(content, POPUP_TYPE.CONFIRM, '', { okButton: '저장', cancelButton: '취소', leftAlign: true });
-    getHue(getOwner().key).then(hue => popup.dlg.style.setProperty('--ls-hue', hue));
     const shown = popup.show();
     list.scrollTop = list.scrollHeight;
     if (await shown !== POPUP_RESULT.AFFIRMATIVE) return;
@@ -558,11 +574,7 @@ async function openArchive() {
     const scrollToList = () => side.scrollTop = Math.min(side.scrollTop, header.offsetHeight);
 
     let restoreStatusBar = () => { };
-    async function paint() {
-        const key = owner?.key;
-        const hue = await getHue(key);
-        if (key !== owner?.key || !root.isConnected) return;
-        popup.dlg.style.setProperty('--ls-hue', String(hue));
+    function matchStatusBar() {
         restoreStatusBar();
         restoreStatusBar = paintStatusBar(getComputedStyle(popup.dlg).backgroundColor);
     }
@@ -635,7 +647,7 @@ async function openArchive() {
                     saveSettings({ dark: !dark });
                     root.classList.toggle('logsave_dark', !dark);
                     renderHeader();
-                    paint();
+                    matchStatusBar();
                 }),
             ),
         );
@@ -702,7 +714,6 @@ async function openArchive() {
                     el('small', { textContent: `로그 ${folder.count}개` }),
                 ),
             );
-            getHue(folder.key).then(hue => item.style.setProperty('--ls-hue', String(hue)));
             item.addEventListener('click', () => openOwner(folder));
             return item;
         }));
@@ -811,7 +822,6 @@ async function openArchive() {
         renderChips();
         renderList();
         select(null);
-        paint();
         side.scrollTop = 0;
     }
 
@@ -874,10 +884,10 @@ async function openArchive() {
             return input;
         };
 
-        const messages = entry.messages.map(message => {
+        const messages = entry.messages.map((message, i) => {
             const text = el('div', { className: 'mes_text' });
-            // 실리태번의 메시지 렌더러를 쓰므로 마크다운과 정규식 스크립트, HTML 정화가 똑같이 적용된다.
-            text.innerHTML = context.messageFormatting(message.extra?.display_text ?? message.mes, message.name, false, Boolean(message.is_user), -1);
+            // 모습을 보관하기 전(1.6.0 이하)에 저장한 로그는 지금의 정규식으로 그린다.
+            text.innerHTML = getSavedLook(entry, i) ?? renderMessage(message);
             renderEmbeds(text);
             // 캐릭터 혼자 말한 로그에서는 이름이 이미 위에 나와 있다.
             const needsName = entry.messages.length > 1 || message.name !== getOwnerName(entry);
@@ -933,6 +943,12 @@ async function openArchive() {
                         if (current().notionUrl && !await Popup.show.confirm('노션에 다시 보내기', '이미 보낸 로그입니다. 새 페이지로 한 번 더 만들까요?')) return;
                         entries = await sendToNotion(current());
                         toastr.success('노션으로 보냈습니다');
+                        if (selectedId === entry.id) renderDetail();
+                    }),
+                    iconButton('fa-camera', '모습 다시 저장', async () => {
+                        if (getOwner().key !== entry.ownerKey) throw new Error('이 캐릭터의 채팅을 연 뒤에 다시 눌러 주세요. 그래야 상태창 정규식이 적용됩니다');
+                        entries = await updateEntry(entry.id, { looks: current().messages.map(x => renderMessage(x)) });
+                        toastr.success('지금 정규식으로 보이는 모습을 저장했습니다');
                         if (selectedId === entry.id) renderDetail();
                     }),
                     iconButton('fa-reply', '채팅에 넣기', () => restoreEntry(current())),
@@ -992,7 +1008,7 @@ async function openArchive() {
     // 팝업이 첫 버튼에 초점을 주면 집 아이콘이 선택된 것처럼 보인다.
     root.tabIndex = -1;
     root.focus({ preventScroll: true });
-    paint();
+    matchStatusBar();
     root.querySelectorAll('.logsave_page textarea').forEach(growToFit);
     await shown;
     pages.stop();
@@ -1035,7 +1051,7 @@ function registerCommands() {
             const text = String(value ?? '').trim();
             if (!text) throw new Error('/logsave-text: 저장할 내용이 비어 있습니다');
             const message = { name: getContext().name2, is_user: false, is_system: false, mes: text, send_date: new Date().toISOString(), extra: {} };
-            const entry = createEntry([message], args);
+            const entry = createEntry([message], [renderMessage(message)], args);
             await storeEntry(entry);
             toastr.success(entry.title, '아카이브에 저장했습니다');
             return entry.id;
