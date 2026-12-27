@@ -3,9 +3,9 @@ import { addEntry, loadEntries, moveOwner, removeEntry, updateEntry } from './st
 const getContext = () => SillyTavern.getContext();
 
 /** 저장 창에서 함께 고를 수 있는 앞쪽 메시지 수 */
-const PREVIOUS_LIMIT = 9;
+const PREVIOUS_LIMIT = 49;
 const NO_CATEGORY = '미분류';
-const EMPTY_TEXT = '아직 비어 있습니다. 메시지의 ⋯ 메뉴에서 상자 아이콘을 눌러 저장하세요.';
+const EMPTY_TEXT = '아직 비어 있습니다. 메시지의 ⋯ 메뉴에서 상자 아이콘을 누르면 여기에 모입니다.';
 
 /** 새 항목에 제안할, 마지막으로 쓴 분류 */
 let lastCategory = '';
@@ -28,12 +28,27 @@ function iconButton(icon, label, onClick) {
     return button;
 }
 
+function empty(icon, text) {
+    return el('div', { className: 'logsave_empty' }, el('i', { className: `fa-solid ${icon}` }), el('span', { textContent: text }));
+}
+
+/** 캐릭터 그림. 그룹이거나 카드가 지워져 그림이 없으면 이름의 첫 글자가 보인다. */
+function avatar(ownerKey, name) {
+    const node = el('div', { className: 'logsave_avatar', textContent: [...name][0] ?? '?' });
+    if (ownerKey.startsWith('char:')) {
+        const image = el('img', { alt: '', src: getContext().getThumbnailUrl('avatar', ownerKey.slice('char:'.length)) });
+        image.addEventListener('error', () => image.remove());
+        node.append(image);
+    }
+    return node;
+}
+
 async function guard(action) {
     try {
         return await action();
     } catch (error) {
         console.error('[Logsave]', error);
-        toastr.error(error.message, 'IF 보관함');
+        toastr.error(error.message, '로그 아카이브');
     }
 }
 
@@ -111,7 +126,7 @@ async function archiveMessages(ids, { title, category, removal }) {
     const isUnchanged = () => getContext().getCurrentChatId() === chatId
         && sorted.every((id, i) => getContext().chat[id] === originals[i]);
     if (!isUnchanged() || (removal === 'swipe' && originals.at(-1).swipe_id !== swipeIndex)) {
-        toastr.warning('저장은 했지만, 그 사이 채팅이 바뀌어 원본은 지우지 않았습니다.', 'IF 보관함');
+        toastr.warning('저장은 했지만, 그 사이 채팅이 바뀌어 원본은 지우지 않았습니다.', '로그 아카이브');
         return entry;
     }
 
@@ -123,7 +138,7 @@ async function archiveMessages(ids, { title, category, removal }) {
             await context.deleteMessage(id);
         }
         if (originals.some(message => getContext().chat.includes(message))) {
-            toastr.warning('저장은 했지만, 화면에 없는 메시지는 지우지 못했습니다.', 'IF 보관함');
+            toastr.warning('저장은 했지만, 화면에 없는 메시지는 지우지 못했습니다.', '로그 아카이브');
         }
     }
     await getContext().saveChat();
@@ -141,17 +156,18 @@ async function openSaveDialog(messageId) {
     const swipeCount = target.swipes?.length ?? 0;
 
     const title = el('input', { type: 'text', className: 'text_pole', id: 'logsave_title', value: snippet(target.mes, 30) });
-    const category = el('input', { type: 'text', className: 'text_pole', id: 'logsave_category', value: lastCategory, placeholder: '예: 현대 AU, 과거 IF' });
+    const category = el('input', { type: 'text', className: 'text_pole', id: 'logsave_category', value: lastCategory, placeholder: '예: 명장면, 현대 AU' });
     const datalist = el('datalist', { id: 'logsave_categories' }, ...categories.map(value => el('option', { value })));
     category.setAttribute('list', datalist.id);
 
     const removal = el('select', { className: 'text_pole', id: 'logsave_removal' },
-        el('option', { value: 'message', textContent: '채팅에서 지우기 (옮기기)' }),
+        el('option', { value: 'none', textContent: '채팅에 남겨 두기' }),
         swipeCount > 1 ? el('option', { value: 'swipe', textContent: '지금 보이는 스와이프만 지우기' }) : null,
-        el('option', { value: 'none', textContent: '채팅에 남겨 두기 (복사)' }),
+        el('option', { value: 'message', textContent: '채팅에서 지우기' }),
     );
-    // 다른 스와이프에 원래 답변이 있을 수 있으므로, 기본값은 덜 지우는 쪽으로 둔다.
-    if (swipeCount > 1) removal.value = 'swipe';
+    // 지난번 선택을 따르되, 다른 스와이프에 원래 답변이 있을 수 있으면 덜 지우는 쪽을 고른다.
+    const remembered = context.extensionSettings.logsave?.removal ?? 'none';
+    removal.value = remembered === 'message' && swipeCount > 1 ? 'swipe' : remembered;
 
     const list = el('div', { className: 'logsave_pick' });
     const boxes = [];
@@ -164,6 +180,12 @@ async function openSaveDialog(messageId) {
         ));
     }
 
+    const fill = iconButton('fa-list-check', '사이 모두 선택', () => {
+        const first = boxes.findIndex(box => box.checked);
+        if (first === boxes.length - 1) toastr.info('시작할 메시지를 먼저 고르면, 거기부터 끝까지 선택합니다.');
+        boxes.slice(first).forEach(box => box.checked = true);
+    });
+
     const syncBoxes = () => {
         const swipeOnly = removal.value === 'swipe';
         for (const box of boxes) {
@@ -171,16 +193,17 @@ async function openSaveDialog(messageId) {
             if (!isTarget && swipeOnly) box.checked = false;
             box.disabled = isTarget || swipeOnly;
         }
+        fill.classList.toggle('disabled', swipeOnly);
     };
     removal.addEventListener('change', syncBoxes);
     syncBoxes();
 
+    const row = (input, text) => el('div', { className: 'logsave_row' }, el('label', { htmlFor: input.id, textContent: text }), input);
     const content = el('div', { className: 'logsave_dialog' },
-        el('h3', { textContent: 'IF 보관함에 저장' }),
-        el('label', { htmlFor: title.id, textContent: '제목' }), title,
-        el('label', { htmlFor: category.id, textContent: '분류' }), category, datalist,
-        el('label', { htmlFor: removal.id, textContent: '원본 메시지' }), removal,
-        el('div', { textContent: '함께 저장할 앞 메시지' }), list,
+        el('h3', { textContent: '로그 저장' }),
+        row(title, '제목'), row(category, '분류'), datalist, row(removal, '원본'),
+        boxes.length > 1 ? el('div', { className: 'logsave_pick_head' }, el('span', { textContent: '함께 저장할 메시지' }), fill) : null,
+        boxes.length > 1 ? list : null,
     );
 
     const popup = new Popup(content, POPUP_TYPE.CONFIRM, '', { okButton: '저장', cancelButton: '취소', leftAlign: true });
@@ -192,9 +215,12 @@ async function openSaveDialog(messageId) {
     if (getContext().chat[messageId] !== target) throw new Error('채팅이 바뀌어 저장을 취소했습니다. 다시 시도해 주세요');
 
     lastCategory = category.value.trim();
+    // '스와이프만'은 이 메시지에만 해당하는 선택이라, 다음에는 '지우기'로 기억한다.
+    context.extensionSettings.logsave = { removal: removal.value === 'none' ? 'none' : 'message' };
+    context.saveSettingsDebounced();
     const ids = boxes.filter(box => box.checked).map(box => Number(box.dataset.id));
     const entry = await archiveMessages(ids, { title: title.value, category: category.value, removal: removal.value });
-    toastr.success(entry.title, '보관함에 저장했습니다');
+    toastr.success(entry.title, '아카이브에 저장했습니다');
 }
 
 // ---------------------------------------------------------------- 내보내기와 되돌리기
@@ -235,7 +261,7 @@ async function restoreEntry(entry) {
     if (!context.getCurrentChatId()) throw new Error('먼저 채팅을 열어 주세요');
     const confirmed = await context.Popup.show.confirm(
         '채팅에 다시 넣기',
-        '지금 열린 채팅의 맨 끝에 추가합니다. 보관함에도 그대로 남습니다.',
+        '지금 열린 채팅의 맨 끝에 추가합니다. 아카이브에도 그대로 남습니다.',
     );
     if (!confirmed) return;
     for (const message of entry.messages) {
@@ -247,72 +273,96 @@ async function restoreEntry(entry) {
     toastr.success('채팅 끝에 추가했습니다');
 }
 
-// ---------------------------------------------------------------- 보관함 창
+// ---------------------------------------------------------------- 아카이브 창
 
 async function openArchive() {
     const context = getContext();
     const { Popup, POPUP_TYPE } = context;
     let entries = await loadEntries();
     let selectedId = null;
-
+    /** 고른 분류. null이면 전체 */
+    let category = null;
     /** 지금 보고 있는 캐릭터. null이면 캐릭터 목록을 보여 준다. */
     let owner = getOwner();
     if (owner.key === 'none') owner = null;
 
-    const heading = el('h3');
-    const category = el('select', { className: 'text_pole' });
+    const header = el('div', { className: 'logsave_header' });
     const search = el('input', { type: 'search', className: 'text_pole', placeholder: '제목, 내용, 메모 검색' });
+    const chips = el('div', { className: 'logsave_chips' });
     const list = el('div', { className: 'logsave_list' });
     const detail = el('div', { className: 'logsave_detail' });
-    const root = el('div', { className: 'logsave_archive' });
+    const root = el('div', { className: 'logsave_archive' }, header,
+        el('div', { className: 'logsave_panes' },
+            el('div', { className: 'logsave_side' }, el('div', { className: 'logsave_filters' }, search, chips), list),
+            detail,
+        ),
+    );
 
-    function fillSelect(select, options, fallback) {
-        // 아직 비어 있는 select의 값도 ''이라서, '미분류'를 고른 것과 구분해야 한다.
-        const previous = select.options.length ? select.value : null;
-        select.replaceChildren(...options.map(([value, textContent]) => el('option', { value, textContent })));
-        select.value = options.some(([value]) => value === previous) ? previous : fallback;
+    const getOwn = () => entries.filter(x => x.ownerKey === owner?.key);
+    const formatDate = (time) => new Date(time).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
+    function getVisible() {
+        const query = search.value.trim().toLowerCase();
+        return getOwn().filter(x => (category === null || x.category === category)
+            && (!query || [x.title, x.memo, ...x.messages.map(m => m.mes)].some(text => String(text ?? '').toLowerCase().includes(query))));
     }
 
-    function refreshFilters() {
-        const own = entries.filter(x => x.ownerKey === owner?.key);
-        const categories = [...new Set(own.map(x => x.category))].sort();
-        fillSelect(category, [['*', '모든 분류'], ...categories.map(x => [x, x || NO_CATEGORY])], '*');
+    function renderHeader() {
+        if (!owner) {
+            header.replaceChildren(
+                el('div', { className: 'logsave_avatar' }, el('i', { className: 'fa-solid fa-box-archive' })),
+                el('div', { className: 'logsave_heading' }, el('h3', { textContent: '로그 아카이브' }), el('small', { textContent: `로그 ${entries.length}개` })),
+            );
+            return;
+        }
+        header.replaceChildren(
+            avatar(owner.key, owner.name),
+            el('div', { className: 'logsave_heading' }, el('h3', { textContent: owner.name }), el('small', { textContent: `로그 ${getOwn().length}개` })),
+            iconButton('fa-users', '캐릭터 목록', () => openOwner(null)),
+            iconButton('fa-file-export', '모두 내보내기', () => {
+                const visible = getVisible();
+                if (!visible.length) throw new Error('내보낼 로그가 없습니다');
+                downloadMarkdown(visible, `로그 아카이브 - ${owner.name}`);
+            }),
+        );
     }
 
-    function openOwner(next) {
-        owner = next;
-        search.value = '';
-        category.replaceChildren();
-        heading.textContent = owner ? `IF 보관함 · ${owner.name}` : 'IF 보관함';
-        root.classList.toggle('folders', !owner);
-        refreshFilters();
-        select(null);
+    function renderChips() {
+        const categories = [...new Set(getOwn().map(x => x.category))].sort();
+        if (!categories.includes(category)) category = null;
+        // 분류를 쓰지 않는 동안에는 고를 것이 없으므로 숨긴다.
+        const options = categories.some(Boolean) ? [null, ...categories] : [];
+        chips.replaceChildren(...options.map(value => {
+            const chip = el('button', { type: 'button', className: 'logsave_chip', textContent: value === null ? '전체' : value || NO_CATEGORY });
+            chip.setAttribute('aria-pressed', String(value === category));
+            chip.addEventListener('click', () => {
+                category = value;
+                renderChips();
+                renderList();
+            });
+            return chip;
+        }));
     }
 
     function renderFolders() {
         const folders = new Map();
         for (const entry of entries) {
-            const folder = folders.get(entry.ownerKey) ?? { key: entry.ownerKey, name: getOwnerName(entry), count: 0 };
+            const folder = folders.get(entry.ownerKey) ?? { key: entry.ownerKey, name: getOwnerName(entry), count: 0, latest: 0 };
             folder.count++;
+            folder.latest = Math.max(folder.latest, entry.savedAt);
             folders.set(entry.ownerKey, folder);
         }
-        const sorted = [...folders.values()].sort((a, b) => a.name.localeCompare(b.name));
+        const sorted = [...folders.values()].sort((a, b) => b.latest - a.latest);
         list.replaceChildren(...sorted.map(folder => {
-            const item = el('div', { className: 'logsave_item interactable', tabIndex: 0 },
+            const item = el('div', { className: 'logsave_folder interactable', tabIndex: 0 },
+                avatar(folder.key, folder.name),
                 el('b', { textContent: folder.name }),
-                el('small', { textContent: `${folder.count}개` }),
+                el('small', { textContent: `${folder.count}개 · ${formatDate(folder.latest)}` }),
             );
             item.addEventListener('click', () => openOwner(folder));
             return item;
         }));
-        if (!sorted.length) list.append(el('div', { className: 'logsave_empty', textContent: EMPTY_TEXT }));
-    }
-
-    function getVisible() {
-        const query = search.value.trim().toLowerCase();
-        return entries.filter(x => x.ownerKey === owner?.key
-            && (category.value === '*' || x.category === category.value)
-            && (!query || [x.title, x.memo, ...x.messages.map(m => m.mes)].some(text => String(text ?? '').toLowerCase().includes(query))));
+        if (!sorted.length) list.append(empty('fa-box-open', EMPTY_TEXT));
     }
 
     function renderList() {
@@ -321,16 +371,29 @@ async function openArchive() {
         list.replaceChildren(...visible.map(entry => {
             const item = el('div', { className: 'logsave_item interactable', tabIndex: 0 },
                 el('b', { textContent: entry.title }),
-                el('small', { textContent: [entry.category || NO_CATEGORY, new Date(entry.savedAt).toLocaleDateString()].join(' · ') }),
-                el('span', { textContent: snippet(entry.messages.at(-1).mes, 80) }),
+                el('p', { textContent: snippet(entry.messages.at(-1).mes, 120) }),
+                el('small', {},
+                    entry.category ? el('span', { className: 'logsave_tag', textContent: entry.category }) : null,
+                    formatDate(entry.savedAt),
+                ),
             );
             item.classList.toggle('selected', entry.id === selectedId);
             item.addEventListener('click', () => select(entry.id));
             return item;
         }));
         if (!visible.length) {
-            list.append(el('div', { className: 'logsave_empty', textContent: entries.some(x => x.ownerKey === owner.key) ? '조건에 맞는 항목이 없습니다.' : EMPTY_TEXT }));
+            list.append(getOwn().length ? empty('fa-magnifying-glass', '조건에 맞는 로그가 없습니다.') : empty('fa-box-open', EMPTY_TEXT));
         }
+    }
+
+    function openOwner(next) {
+        owner = next;
+        category = null;
+        search.value = '';
+        root.classList.toggle('folders', !owner);
+        renderHeader();
+        renderChips();
+        select(null);
     }
 
     function select(id) {
@@ -343,17 +406,17 @@ async function openArchive() {
     function renderDetail() {
         const entry = entries.find(x => x.id === selectedId);
         if (!entry) {
-            detail.replaceChildren(el('div', { className: 'logsave_empty', textContent: '왼쪽에서 읽을 항목을 고르세요.' }));
+            detail.replaceChildren(empty('fa-book-open', '읽을 로그를 고르세요.'));
             return;
         }
 
         const field = (key, tag, label) => {
-            const input = el(tag, { className: 'text_pole', value: entry[key], placeholder: label, title: label });
+            const input = el(tag, { className: `text_pole logsave_${key}`, value: entry[key], placeholder: label, title: label });
             input.addEventListener('change', () => guard(async () => {
                 const value = key === 'title' ? input.value.trim() || '제목 없음' : input.value.trim();
                 input.value = value;
                 entries = await updateEntry(entry.id, { [key]: value });
-                refreshFilters();
+                renderChips();
                 renderList();
             }));
             return input;
@@ -363,7 +426,9 @@ async function openArchive() {
             const text = el('div', { className: 'mes_text' });
             // 실리태번의 메시지 렌더러를 쓰므로 마크다운과 정규식 스크립트, HTML 정화가 똑같이 적용된다.
             text.innerHTML = context.messageFormatting(message.extra?.display_text ?? message.mes, message.name, false, Boolean(message.is_user), -1);
-            return el('div', { className: 'logsave_message' }, el('b', { textContent: message.name }), text);
+            const block = el('div', { className: 'logsave_message' }, el('b', { textContent: message.name }), text);
+            block.classList.toggle('user', Boolean(message.is_user));
+            return block;
         });
 
         const back = iconButton('fa-arrow-left', '목록', () => select(null));
@@ -376,37 +441,24 @@ async function openArchive() {
                 iconButton('fa-file-arrow-down', '내보내기', () => downloadMarkdown([current()], current().title)),
                 iconButton('fa-reply', '채팅에 넣기', () => restoreEntry(current())),
                 iconButton('fa-trash-can', '삭제', async () => {
-                    if (!await Popup.show.confirm('보관함에서 삭제', '되돌릴 수 없습니다. 삭제할까요?')) return;
+                    if (!await Popup.show.confirm('아카이브에서 삭제', '되돌릴 수 없습니다. 삭제할까요?')) return;
                     entries = await removeEntry(entry.id);
-                    refreshFilters();
+                    renderHeader();
+                    renderChips();
                     select(null);
                 }),
             ),
-            field('title', 'input', '제목'),
-            field('category', 'input', '분류'),
-            field('memo', 'textarea', '메모'),
-            ...messages,
+            el('article', { className: 'logsave_page' },
+                field('title', 'input', '제목'),
+                el('div', { className: 'logsave_meta' }, field('category', 'input', '분류 추가'), el('small', { textContent: formatDate(entry.savedAt) })),
+                field('memo', 'textarea', '메모 남기기'),
+                ...messages,
+            ),
         );
         detail.scrollTop = 0;
     }
 
-    for (const control of [category, search]) {
-        control.addEventListener('input', renderList);
-    }
-
-    root.append(
-        heading,
-        el('div', { className: 'logsave_filters' },
-            iconButton('fa-users', '캐릭터 목록', () => openOwner(null)),
-            category, search,
-            iconButton('fa-file-export', '목록 전체 내보내기', () => {
-                const visible = getVisible();
-                if (!visible.length) throw new Error('내보낼 항목이 없습니다');
-                downloadMarkdown(visible, `IF 보관함 - ${owner.name}`);
-            }),
-        ),
-        el('div', { className: 'logsave_panes' }, list, detail),
-    );
+    search.addEventListener('input', renderList);
     openOwner(owner);
 
     await new Popup(root, POPUP_TYPE.TEXT, '', { okButton: '닫기', wide: true, large: true, leftAlign: true }).show();
@@ -430,7 +482,7 @@ function registerCommands() {
             const ids = Array.from({ length: count }, (_, i) => chat.length - count + i);
             const removal = String(args.keep ?? 'false') === 'true' ? 'none' : 'message';
             const entry = await archiveMessages(ids, { title: args.title, category: args.category, removal });
-            toastr.success(entry.title, '보관함에 저장했습니다');
+            toastr.success(entry.title, '아카이브에 저장했습니다');
             return entry.id;
         },
         returns: '저장한 항목의 ID',
@@ -439,7 +491,7 @@ function registerCommands() {
             named('count', '마지막에서부터 저장할 메시지 수', ARGUMENT_TYPE.NUMBER, '1'),
             named('keep', 'true면 채팅에도 남겨 둔다', ARGUMENT_TYPE.BOOLEAN, 'false'),
         ],
-        helpString: '채팅의 마지막 메시지를 IF 보관함으로 옮깁니다.',
+        helpString: '채팅의 마지막 메시지를 로그 아카이브로 옮깁니다.',
     }));
 
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
@@ -450,13 +502,13 @@ function registerCommands() {
             const message = { name: getContext().name2, is_user: false, is_system: false, mes: text, send_date: new Date().toISOString(), extra: {} };
             const entry = createEntry([message], args);
             await addEntry(entry);
-            toastr.success(entry.title, '보관함에 저장했습니다');
+            toastr.success(entry.title, '아카이브에 저장했습니다');
             return entry.id;
         },
         returns: '저장한 항목의 ID',
         namedArgumentList: labels(),
         unnamedArgumentList: [SlashCommandArgument.fromProps({ description: '저장할 글', typeList: [ARGUMENT_TYPE.STRING], isRequired: true })],
-        helpString: '글을 채팅에 넣지 않고 바로 IF 보관함에 저장합니다. 예: <code>/gen 현대 AU로 써 줘 | /logsave-text category="현대 AU" {{pipe}}</code>',
+        helpString: '글을 채팅에 넣지 않고 바로 로그 아카이브에 저장합니다. 예: <code>/gen 현대 AU로 써 줘 | /logsave-text category="현대 AU" {{pipe}}</code>',
     }));
 
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
@@ -465,7 +517,7 @@ function registerCommands() {
             await openArchive();
             return '';
         },
-        helpString: 'IF 보관함을 엽니다.',
+        helpString: '로그 아카이브를 엽니다.',
     }));
 }
 
@@ -474,7 +526,7 @@ function registerCommands() {
 function addButtons() {
     // 템플릿에 넣으면 앞으로 그려질 모든 메시지에 버튼이 생긴다.
     $('#message_template .extraMesButtons, #chat .extraMesButtons').append(
-        '<div class="mes_button logsave_button fa-solid fa-box-archive" title="IF 보관함에 저장"></div>',
+        '<div class="mes_button logsave_button fa-solid fa-box-archive" title="로그 아카이브에 저장"></div>',
     );
     $(document).on('click', '.logsave_button', function () {
         guard(() => openSaveDialog(Number($(this).closest('.mes').attr('mesid'))));
@@ -482,7 +534,7 @@ function addButtons() {
 
     const item = el('div', { id: 'logsave_open', className: 'list-group-item flex-container flexGap5 interactable', tabIndex: 0 },
         el('div', { className: 'fa-solid fa-box-archive extensionsMenuExtensionButton' }),
-        el('span', { textContent: 'IF 보관함' }),
+        el('span', { textContent: '로그 아카이브' }),
     );
     item.addEventListener('click', () => guard(openArchive));
     $('#extensionsMenu').append(item);

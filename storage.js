@@ -1,5 +1,5 @@
 /**
- * 보관함 저장소. 모든 항목은 서버의 `user/files/logsave-archive.json` 한 파일에 들어간다.
+ * 아카이브 저장소. 모든 항목은 서버의 `user/files/logsave-archive.json` 한 파일에 들어간다.
  * 채팅 파일이나 settings.json과 분리되어 있어 프롬프트에 섞이지 않고, 채팅방을 지워도 남는다.
  */
 
@@ -21,21 +21,21 @@ function toBase64(text) {
 }
 
 /**
- * 파일이 없을 때(404)만 빈 보관함으로 본다. 그 밖의 실패는 예외로 알려서,
- * 읽지 못한 보관함을 빈 내용으로 덮어쓰는 일을 막는다.
+ * 파일이 없을 때(404)만 빈 아카이브로 본다. 그 밖의 실패는 예외로 알려서,
+ * 읽지 못한 아카이브를 빈 내용으로 덮어쓰는 일을 막는다.
  */
 export async function loadEntries() {
     const response = await fetch(`${FILE_URL}?t=${Date.now()}`, { cache: 'no-store' });
     if (response.status === 404) return [];
-    if (!response.ok) throw new Error(`보관함을 읽지 못했습니다 (${response.status})`);
+    if (!response.ok) throw new Error(`아카이브를 읽지 못했습니다 (${response.status})`);
 
     let data;
     try {
         data = await response.json();
     } catch {
-        throw new Error('보관함 파일을 해석하지 못했습니다');
+        throw new Error('아카이브 파일을 해석하지 못했습니다');
     }
-    if (!Array.isArray(data?.entries)) throw new Error('보관함 파일 형식이 올바르지 않습니다');
+    if (!Array.isArray(data?.entries)) throw new Error('아카이브 파일 형식이 올바르지 않습니다');
     return data.entries;
 }
 
@@ -48,7 +48,7 @@ async function writeEntries(entries) {
             data: toBase64(JSON.stringify({ version: 1, entries })),
         }),
     });
-    if (!response.ok) throw new Error(`보관함에 저장하지 못했습니다 (${response.status})`);
+    if (!response.ok) throw new Error(`아카이브에 저장하지 못했습니다 (${response.status})`);
 }
 
 /** 서버의 최신 내용을 읽어 `change`를 적용하고 다시 저장한다. */

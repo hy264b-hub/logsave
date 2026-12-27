@@ -1,23 +1,58 @@
+/* 색은 모두 사용 중인 실리태번 테마에서 가져온다. */
+.logsave_archive,
 .logsave_dialog {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
+    --logsave-accent: var(--SmartThemeQuoteColor);
+    --logsave-line: color-mix(in srgb, var(--SmartThemeBodyColor) 14%, transparent);
+    --logsave-surface: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent);
+    --logsave-hover: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+    --logsave-muted: color-mix(in srgb, var(--SmartThemeBodyColor) 65%, transparent);
+    --logsave-tint: color-mix(in srgb, var(--logsave-accent) 16%, transparent);
+    text-align: left;
 }
 
-.logsave_pick {
-    max-height: 30vh;
-    overflow-y: auto;
-    border: 1px solid var(--SmartThemeBorderColor);
-    border-radius: 5px;
-    padding: 5px;
+.popup:has(.logsave_archive) {
+    width: min(1100px, 94vw);
+    max-width: 94vw !important;
 }
 
-.logsave_pick label {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    padding: 5px 0;
+.logsave_archive small,
+.logsave_dialog label {
+    color: var(--logsave-muted);
 }
+
+.logsave_archive .menu_button,
+.logsave_dialog .menu_button {
+    width: auto;
+    margin: 0;
+    padding: 6px 10px;
+    gap: 6px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    white-space: nowrap;
+}
+
+.logsave_archive .menu_button:hover,
+.logsave_dialog .menu_button:hover {
+    background: var(--logsave-hover);
+}
+
+.logsave_archive .text_pole,
+.logsave_dialog .text_pole {
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--logsave-line);
+    border-radius: 8px;
+    background-color: var(--logsave-surface);
+}
+
+.logsave_archive :focus-visible,
+.logsave_dialog :focus-visible {
+    outline: 2px solid var(--logsave-accent);
+    outline-offset: -1px;
+}
+
+/* ---------- 아카이브 창 ---------- */
 
 .logsave_archive {
     display: flex;
@@ -26,35 +61,223 @@
     min-height: 0;
 }
 
-.logsave_archive .menu_button {
-    width: auto;
+.logsave_header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 4px 14px;
+    border-bottom: 1px solid var(--logsave-line);
+}
+
+.logsave_heading {
+    flex: 1;
+    min-width: 0;
+    margin-left: 10px;
+}
+
+.logsave_heading h3 {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.logsave_filters,
-.logsave_actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px;
+.logsave_avatar {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--logsave-tint);
+    color: var(--logsave-accent);
+    font-size: 1.2em;
+    font-weight: bold;
 }
 
-.logsave_filters > .text_pole {
-    flex: 1 1 130px;
-    width: auto;
+.logsave_avatar img {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
 }
 
 .logsave_panes {
     display: flex;
     flex: 1;
-    gap: 10px;
     min-height: 0;
 }
 
-.logsave_list {
-    flex: 0 0 35%;
+.logsave_side {
+    display: flex;
+    flex: 0 0 320px;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px solid var(--logsave-line);
+}
+
+.logsave_filters {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 12px 8px 2px;
+}
+
+.logsave_chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 96px;
     overflow-y: auto;
 }
+
+.logsave_chips:empty {
+    display: none;
+}
+
+.logsave_chip {
+    padding: 4px 11px;
+    border: 1px solid var(--logsave-line);
+    border-radius: 99px;
+    background: transparent;
+    color: var(--logsave-muted);
+    font: inherit;
+    font-size: 0.85em;
+    cursor: pointer;
+}
+
+.logsave_chip:hover {
+    background: var(--logsave-hover);
+}
+
+.logsave_chip[aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--logsave-tint);
+    color: var(--logsave-accent);
+}
+
+.logsave_list {
+    flex: 1;
+    min-height: 0;
+    padding: 2px 12px 12px 2px;
+    overflow-y: auto;
+}
+
+.logsave_item {
+    padding: 11px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.logsave_item + .logsave_item {
+    margin-top: 2px;
+}
+
+.logsave_item:hover {
+    background: var(--logsave-surface);
+}
+
+.logsave_item.selected {
+    background: var(--logsave-tint);
+}
+
+.logsave_item p {
+    display: -webkit-box;
+    margin: 4px 0 7px;
+    overflow: hidden;
+    color: var(--logsave-muted);
+    font-size: 0.9em;
+    line-height: 1.45;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.logsave_item small {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.logsave_tag {
+    padding: 1px 8px;
+    border-radius: 99px;
+    background: var(--logsave-tint);
+    color: var(--logsave-accent);
+}
+
+.logsave_empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    height: 100%;
+    padding: 30px;
+    color: var(--logsave-muted);
+    text-align: center;
+    word-break: keep-all;
+}
+
+.logsave_empty i {
+    font-size: 2em;
+    opacity: 0.5;
+}
+
+/* ---------- 캐릭터 목록 ---------- */
+
+.logsave_archive.folders .logsave_filters,
+.logsave_archive.folders .logsave_detail {
+    display: none;
+}
+
+.logsave_archive.folders .logsave_side {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+}
+
+.logsave_archive.folders .logsave_list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    align-content: start;
+    gap: 12px;
+    padding: 16px 2px;
+}
+
+.logsave_archive.folders .logsave_empty {
+    grid-column: 1 / -1;
+}
+
+.logsave_folder {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    padding: 10px;
+    border-radius: 14px;
+    background: var(--logsave-surface);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.logsave_folder:hover {
+    background: var(--logsave-hover);
+}
+
+.logsave_folder .logsave_avatar {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    margin-bottom: 6px;
+    font-size: 2.5em;
+}
+
+/* ---------- 본문 ---------- */
 
 .logsave_detail {
     flex: 1;
@@ -62,66 +285,197 @@
     overflow-y: auto;
 }
 
-.logsave_item {
+.logsave_actions {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding: 8px;
+    background: var(--SmartThemeBlurTintColor);
+    font-size: 0.9em;
+}
+
+.logsave_back {
+    display: none !important;
+}
+
+.logsave_page {
+    max-width: 660px;
+    margin: 0 auto;
+    padding: 8px 24px 40px;
+}
+
+/* 편집할 수 있는 칸이지만, 누르기 전에는 글처럼 보이게 한다. */
+.logsave_page .text_pole {
+    border-color: transparent;
+    background-color: transparent;
+}
+
+.logsave_page .text_pole:hover,
+.logsave_page .text_pole:focus {
+    background-color: var(--logsave-surface);
+}
+
+.logsave_page .logsave_title {
+    padding-left: 0;
+    font-size: 1.5em;
+    font-weight: bold;
+}
+
+.logsave_meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 4px 0 14px;
+}
+
+.logsave_page .logsave_category {
+    width: auto;
+    min-width: 6em;
+    max-width: 16em;
+    field-sizing: content;
+    padding: 3px 12px;
+    border-radius: 99px;
+    background-color: var(--logsave-tint);
+    color: var(--logsave-accent);
+    font-size: 0.9em;
+}
+
+.logsave_page .logsave_memo {
+    min-height: 42px;
+    margin-bottom: 10px;
+    background-color: var(--logsave-surface);
+    field-sizing: content;
+    resize: vertical;
+}
+
+.logsave_message {
+    padding: 16px 0;
+    overflow-wrap: anywhere;
+}
+
+.logsave_message > b {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--logsave-accent);
+    font-size: 0.9em;
+}
+
+.logsave_message .mes_text {
+    padding: 0;
+    line-height: 1.75;
+}
+
+/* 본문에 이미 따옴표가 있으므로 브라우저가 q 태그에 덧붙이는 것을 뺀다. */
+.logsave_message q::before,
+.logsave_message q::after {
+    content: none;
+}
+
+.logsave_message.user {
+    margin: 6px 0;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--logsave-surface);
+}
+
+.logsave_message.user > b {
+    color: var(--logsave-muted);
+}
+
+/* ---------- 저장 창 ---------- */
+
+.logsave_dialog {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 10px;
+    padding: 4px;
+}
+
+.logsave_dialog h3 {
+    margin: 0 0 4px;
+}
+
+.logsave_row {
+    display: grid;
+    grid-template-columns: 3em 1fr;
+    align-items: center;
+    gap: 10px;
+}
+
+.logsave_pick_head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 6px;
+}
+
+.logsave_pick_head .menu_button {
+    font-size: 0.9em;
+}
+
+.logsave_pick {
+    max-height: 34vh;
+    padding: 4px;
+    overflow-y: auto;
+    border-radius: 10px;
+    background: var(--logsave-surface);
+}
+
+.logsave_pick label {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
     padding: 8px;
-    margin-bottom: 5px;
-    border: 1px solid var(--SmartThemeBorderColor);
-    border-radius: 5px;
+    border-radius: 8px;
     cursor: pointer;
     overflow-wrap: anywhere;
 }
 
-.logsave_item.selected {
-    border-color: var(--SmartThemeQuoteColor);
-}
-
-.logsave_item small,
-.logsave_item span,
-.logsave_empty {
-    opacity: 0.7;
-}
-
-.logsave_empty {
-    padding: 20px;
-    text-align: center;
-}
-
-.logsave_message {
-    padding: 10px 0;
-    border-top: 1px solid var(--SmartThemeBorderColor);
-    overflow-wrap: anywhere;
-}
-
-.logsave_back {
-    display: none;
-}
-
-/* 캐릭터 목록에서는 고를 것만 보여 준다. */
-.logsave_archive.folders .logsave_filters,
-.logsave_archive.folders .logsave_detail {
-    display: none;
-}
-
-.logsave_archive.folders .logsave_list {
-    flex: 1;
+.logsave_pick label:has(:checked) {
+    background: var(--logsave-tint);
+    color: var(--SmartThemeBodyColor);
 }
 
 /* 휴대폰에서는 목록과 본문을 한 번에 하나씩 보여 준다. */
 @media screen and (max-width: 768px) {
-    .logsave_list {
+    .logsave_side {
         flex: 1;
+        min-width: 0;
+        border: 0;
+    }
+
+    .logsave_filters,
+    .logsave_list {
+        padding-right: 2px;
+    }
+
+    .logsave_header .menu_button span {
+        display: none;
     }
 
     .logsave_archive:not(.reading) .logsave_detail,
-    .logsave_archive.reading .logsave_list,
-    .logsave_archive.reading .logsave_filters {
+    .logsave_archive.reading .logsave_side,
+    .logsave_archive.reading .logsave_header {
         display: none;
     }
 
     .logsave_back {
-        display: flex;
+        display: flex !important;
+        margin-right: auto !important;
+    }
+
+    .logsave_actions {
+        padding: 6px 0;
+    }
+
+    .logsave_actions .menu_button:not(.logsave_back) span {
+        display: none;
+    }
+
+    .logsave_page {
+        padding: 4px 4px 30px;
     }
 }
