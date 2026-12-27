@@ -67,3 +67,9 @@ export const addEntry = (entry) => mutate(entries => [entry, ...entries]);
 export const updateEntry = (id, patch) => mutate(entries => entries.map(x => x.id === id ? { ...x, ...patch } : x));
 
 export const removeEntry = (id) => mutate(entries => entries.filter(x => x.id !== id));
+
+export async function moveOwner(oldKey, newKey) {
+    const entries = await loadEntries();
+    if (!entries.some(x => x.ownerKey === oldKey)) return;
+    await mutate(latest => latest.map(x => x.ownerKey === oldKey ? { ...x, ownerKey: newKey } : x));
+}

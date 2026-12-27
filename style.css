@@ -99,6 +99,16 @@
     display: none;
 }
 
+/* 캐릭터 목록에서는 고를 것만 보여 준다. */
+.logsave_archive.folders .logsave_filters,
+.logsave_archive.folders .logsave_detail {
+    display: none;
+}
+
+.logsave_archive.folders .logsave_list {
+    flex: 1;
+}
+
 /* 휴대폰에서는 목록과 본문을 한 번에 하나씩 보여 준다. */
 @media screen and (max-width: 768px) {
     .logsave_list {

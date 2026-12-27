@@ -1,10 +1,11 @@
-import { addEntry, loadEntries, removeEntry, updateEntry } from './storage.js';
+import { addEntry, loadEntries, moveOwner, removeEntry, updateEntry } from './storage.js';
 
 const getContext = () => SillyTavern.getContext();
 
 /** 저장 창에서 함께 고를 수 있는 앞쪽 메시지 수 */
 const PREVIOUS_LIMIT = 9;
 const NO_CATEGORY = '미분류';
+const EMPTY_TEXT = '아직 비어 있습니다. 메시지의 ⋯ 메뉴에서 상자 아이콘을 눌러 저장하세요.';
 
 /** 새 항목에 제안할, 마지막으로 쓴 분류 */
 let lastCategory = '';
@@ -50,6 +51,11 @@ function getOwner() {
     return character
         ? { key: `char:${character.avatar}`, name: character.name }
         : { key: 'none', name: name2 || '캐릭터 없음' };
+}
+
+/** 캐릭터 이름이 바뀌었으면 지금 이름을, 삭제됐으면 저장할 때의 이름을 쓴다. */
+function getOwnerName({ ownerKey, ownerName }) {
+    return getContext().characters.find(x => `char:${x.avatar}` === ownerKey)?.name ?? ownerName;
 }
 
 function createEntry(messages, { title, category }) {
@@ -194,7 +200,7 @@ async function openSaveDialog(messageId) {
 // ---------------------------------------------------------------- 내보내기와 되돌리기
 
 function toMarkdown(entry) {
-    const info = [entry.ownerName, entry.category, new Date(entry.savedAt).toLocaleString()].filter(Boolean).join(' · ');
+    const info = [getOwnerName(entry), entry.category, new Date(entry.savedAt).toLocaleString()].filter(Boolean).join(' · ');
     const body = entry.messages.map(x => `**${x.name}**\n\n${x.mes}`).join('\n\n');
     return [`# ${entry.title}`, info, entry.memo, body].filter(Boolean).join('\n\n');
 }
@@ -249,8 +255,11 @@ async function openArchive() {
     let entries = await loadEntries();
     let selectedId = null;
 
-    const owner = getOwner();
-    const scope = el('select', { className: 'text_pole' });
+    /** 지금 보고 있는 캐릭터. null이면 캐릭터 목록을 보여 준다. */
+    let owner = getOwner();
+    if (owner.key === 'none') owner = null;
+
+    const heading = el('h3');
     const category = el('select', { className: 'text_pole' });
     const search = el('input', { type: 'search', className: 'text_pole', placeholder: '제목, 내용, 메모 검색' });
     const list = el('div', { className: 'logsave_list' });
@@ -258,33 +267,61 @@ async function openArchive() {
     const root = el('div', { className: 'logsave_archive' });
 
     function fillSelect(select, options, fallback) {
-        // 아직 비어 있는 select의 값도 ''이라서, '미분류'나 '모든 캐릭터'를 고른 것과 구분해야 한다.
+        // 아직 비어 있는 select의 값도 ''이라서, '미분류'를 고른 것과 구분해야 한다.
         const previous = select.options.length ? select.value : null;
         select.replaceChildren(...options.map(([value, textContent]) => el('option', { value, textContent })));
         select.value = options.some(([value]) => value === previous) ? previous : fallback;
     }
 
     function refreshFilters() {
-        const owners = new Map(entries.map(x => [x.ownerKey, x.ownerName]));
-        const initial = scope.options.length === 0 && owners.has(owner.key) ? owner.key : '';
-        fillSelect(scope, [['', '모든 캐릭터'], ...owners], initial);
-        const categories = [...new Set(entries.map(x => x.category))].sort();
+        const own = entries.filter(x => x.ownerKey === owner?.key);
+        const categories = [...new Set(own.map(x => x.category))].sort();
         fillSelect(category, [['*', '모든 분류'], ...categories.map(x => [x, x || NO_CATEGORY])], '*');
+    }
+
+    function openOwner(next) {
+        owner = next;
+        search.value = '';
+        category.replaceChildren();
+        heading.textContent = owner ? `IF 보관함 · ${owner.name}` : 'IF 보관함';
+        root.classList.toggle('folders', !owner);
+        refreshFilters();
+        select(null);
+    }
+
+    function renderFolders() {
+        const folders = new Map();
+        for (const entry of entries) {
+            const folder = folders.get(entry.ownerKey) ?? { key: entry.ownerKey, name: getOwnerName(entry), count: 0 };
+            folder.count++;
+            folders.set(entry.ownerKey, folder);
+        }
+        const sorted = [...folders.values()].sort((a, b) => a.name.localeCompare(b.name));
+        list.replaceChildren(...sorted.map(folder => {
+            const item = el('div', { className: 'logsave_item interactable', tabIndex: 0 },
+                el('b', { textContent: folder.name }),
+                el('small', { textContent: `${folder.count}개` }),
+            );
+            item.addEventListener('click', () => openOwner(folder));
+            return item;
+        }));
+        if (!sorted.length) list.append(el('div', { className: 'logsave_empty', textContent: EMPTY_TEXT }));
     }
 
     function getVisible() {
         const query = search.value.trim().toLowerCase();
-        return entries.filter(x => (!scope.value || x.ownerKey === scope.value)
+        return entries.filter(x => x.ownerKey === owner?.key
             && (category.value === '*' || x.category === category.value)
             && (!query || [x.title, x.memo, ...x.messages.map(m => m.mes)].some(text => String(text ?? '').toLowerCase().includes(query))));
     }
 
     function renderList() {
+        if (!owner) return renderFolders();
         const visible = getVisible();
         list.replaceChildren(...visible.map(entry => {
             const item = el('div', { className: 'logsave_item interactable', tabIndex: 0 },
                 el('b', { textContent: entry.title }),
-                el('small', { textContent: [entry.ownerName, entry.category || NO_CATEGORY, new Date(entry.savedAt).toLocaleDateString()].join(' · ') }),
+                el('small', { textContent: [entry.category || NO_CATEGORY, new Date(entry.savedAt).toLocaleDateString()].join(' · ') }),
                 el('span', { textContent: snippet(entry.messages.at(-1).mes, 80) }),
             );
             item.classList.toggle('selected', entry.id === selectedId);
@@ -292,7 +329,7 @@ async function openArchive() {
             return item;
         }));
         if (!visible.length) {
-            list.append(el('div', { className: 'logsave_empty', textContent: entries.length ? '조건에 맞는 항목이 없습니다.' : '아직 비어 있습니다. 메시지의 ⋯ 메뉴에서 상자 아이콘을 눌러 저장하세요.' }));
+            list.append(el('div', { className: 'logsave_empty', textContent: entries.some(x => x.ownerKey === owner.key) ? '조건에 맞는 항목이 없습니다.' : EMPTY_TEXT }));
         }
     }
 
@@ -353,23 +390,24 @@ async function openArchive() {
         detail.scrollTop = 0;
     }
 
-    for (const control of [scope, category, search]) {
+    for (const control of [category, search]) {
         control.addEventListener('input', renderList);
     }
 
     root.append(
-        el('h3', { textContent: 'IF 보관함' }),
-        el('div', { className: 'logsave_filters' }, scope, category, search,
+        heading,
+        el('div', { className: 'logsave_filters' },
+            iconButton('fa-users', '캐릭터 목록', () => openOwner(null)),
+            category, search,
             iconButton('fa-file-export', '목록 전체 내보내기', () => {
                 const visible = getVisible();
                 if (!visible.length) throw new Error('내보낼 항목이 없습니다');
-                downloadMarkdown(visible, 'IF 보관함');
+                downloadMarkdown(visible, `IF 보관함 - ${owner.name}`);
             }),
         ),
         el('div', { className: 'logsave_panes' }, list, detail),
     );
-    refreshFilters();
-    select(null);
+    openOwner(owner);
 
     await new Popup(root, POPUP_TYPE.TEXT, '', { okButton: '닫기', wide: true, large: true, leftAlign: true }).show();
 }
@@ -453,4 +491,8 @@ function addButtons() {
 jQuery(() => {
     addButtons();
     registerCommands();
+    // 캐릭터 이름을 바꾸면 카드 파일명도 바뀌므로, 보관한 글이 따라가게 한다.
+    const { eventSource, eventTypes } = getContext();
+    eventSource.on(eventTypes.CHARACTER_RENAMED, (oldAvatar, newAvatar) =>
+        guard(() => moveOwner(`char:${oldAvatar}`, `char:${newAvatar}`)));
 });
