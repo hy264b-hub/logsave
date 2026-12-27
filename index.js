@@ -450,6 +450,46 @@ async function restoreEntry(entry) {
 
 // ---------------------------------------------------------------- 아카이브 창
 
+/**
+ * 휴대폰의 뒤로 가기가 실리태번을 벗어나지 않고 글 → 목록 → 닫기 순서로 움직이게 한다.
+ * @param {(id: string|null|undefined) => void} onMove 보여 줄 글의 ID. 목록이면 null, 아카이브를 벗어났으면 undefined
+ */
+function trackPages(onMove) {
+    // 새로고침 전의 기록과 섞이지 않도록 열 때마다 구분한다.
+    const session = getContext().uuidv4();
+    const createState = (id) => ({ logsave: { session, id } });
+    let depth = 1;
+    let resolveBack = null;
+    history.pushState(createState(null), '');
+
+    const onPop = (event) => {
+        const page = event.state?.logsave;
+        const isOurs = page?.session === session;
+        depth = !isOurs ? 0 : page.id === null ? 1 : 2;
+        onMove(isOurs ? page.id : undefined);
+        resolveBack?.();
+        resolveBack = null;
+    };
+    window.addEventListener('popstate', onPop);
+
+    return {
+        push(id) {
+            history.pushState(createState(id), '');
+            depth = 2;
+        },
+        replace: (id) => history.replaceState(createState(id), ''),
+        back: () => new Promise(resolve => {
+            resolveBack = resolve;
+            history.back();
+        }),
+        /** 닫기 버튼 등으로 닫혔을 때 쌓아 둔 기록을 치운다. */
+        stop() {
+            window.removeEventListener('popstate', onPop);
+            if (depth) history.go(-depth);
+        },
+    };
+}
+
 /** 한 달 안에서 한 번에 그리는 개수. 아래로 내리면 이어서 그린다. */
 const PAGE_SIZE = 40;
 /** 분류 자리에 들어가는, 즐겨찾기만 보기 */
@@ -518,9 +558,9 @@ async function openArchive() {
         const people = getFolders();
         if (chatOwner && !people.some(x => x.key === chatOwner.key)) people.unshift(chatOwner);
         rail.replaceChildren(
-            railButton('캐릭터 목록', !owner, () => openOwner(null), el('i', { className: 'fa-solid fa-house' })),
+            railButton('캐릭터 목록', !owner, () => switchOwner(null), el('i', { className: 'fa-solid fa-house' })),
             el('div', { className: 'logsave_people' }, ...people.map(person =>
-                railButton(person.name, person.key === owner?.key, () => openOwner(person), avatar(person.key, person.name)))),
+                railButton(person.name, person.key === owner?.key, () => switchOwner(person), avatar(person.key, person.name)))),
             railButton('닫기', false, () => popup.okButton.click(), el('i', { className: 'fa-solid fa-xmark' })),
         );
     }
@@ -678,14 +718,14 @@ async function openArchive() {
             isTitled ? el('b', {}, ...highlight(entry.title, query)) : null,
             el('p', {}, ...highlight(snippetAround(entry.messages, query, 160), query)),
             el('div', { className: 'logsave_foot' },
-                el('small', { textContent: formatDate(entry.savedAt, { day: 'numeric', weekday: 'short' }) }),
+                el('small', { textContent: formatDate(entry.savedAt, { day: 'numeric' }) }),
                 entry.category ? el('span', { className: 'logsave_tag', textContent: entry.category }) : null,
                 entry.starred ? el('i', { className: 'fa-solid fa-star', title: '즐겨찾기' }) : null,
             ),
         );
         item.dataset.id = entry.id;
         item.classList.toggle('titled', isTitled);
-        item.addEventListener('click', () => select(entry.id));
+        item.addEventListener('click', () => read(entry.id));
         return item;
     }
 
@@ -700,6 +740,11 @@ async function openArchive() {
         // 분류를 바꿔 지금 목록에서 빠지는 경우 등은 다시 그린다.
         if (!entry || !old) return renderList();
         old.replaceWith(createItem(entry, search.value.trim().toLowerCase()));
+    }
+
+    async function switchOwner(next) {
+        if (selectedId !== null) await pages.back();
+        openOwner(next);
     }
 
     function openOwner(next) {
@@ -717,6 +762,13 @@ async function openArchive() {
         list.scrollTop = 0;
     }
 
+    /** 글을 연다. 이미 읽는 중이면 뒤로 가기가 목록으로 가도록 기록을 쌓지 않고 바꾼다. */
+    function read(id) {
+        if (selectedId === null) pages.push(id);
+        else pages.replace(id);
+        select(id);
+    }
+
     function select(id) {
         if (selectedId === null) listScroll = list.scrollTop;
         selectedId = id;
@@ -732,7 +784,7 @@ async function openArchive() {
         const link = (target, label, className) => {
             if (!target) return el('span');
             const button = el('button', { type: 'button', className }, el('small', { textContent: label }), el('span', { textContent: target.title }));
-            button.addEventListener('click', () => select(target.id));
+            button.addEventListener('click', () => read(target.id));
             return button;
         };
         return el('nav', { className: 'logsave_pager' },
@@ -800,7 +852,7 @@ async function openArchive() {
         };
         resize(0);
 
-        const back = iconButton('fa-arrow-left', '목록', () => select(null));
+        const back = iconButton('fa-arrow-left', '목록', () => pages.back());
         back.classList.add('logsave_back');
         const star = iconButton('fa-star', '즐겨찾기', async () => {
             const starred = !current().starred;
@@ -836,7 +888,7 @@ async function openArchive() {
                         renderHeader();
                         renderChips();
                         renderList();
-                        select(null);
+                        await pages.back();
                     }),
                 ),
             ),
@@ -863,6 +915,15 @@ async function openArchive() {
         }
     });
     root.classList.toggle('logsave_dark', getSettings().dark);
+    const pages = trackPages((id) => {
+        // 위에 떠 있는 확인 창은 뒤로 가기로 함께 닫는다.
+        for (const dialog of [...document.querySelectorAll('dialog[open]')].reverse()) {
+            if (dialog.contains(root)) break;
+            dialog.querySelector('.popup-button-cancel')?.click();
+        }
+        if (id === undefined) return popup.okButton.click();
+        select(entries.some(x => x.id === id) ? id : null);
+    });
     openOwner(owner);
     const shown = popup.show();
     // 팝업이 첫 버튼에 초점을 주면 집 아이콘이 선택된 것처럼 보인다.
@@ -870,6 +931,7 @@ async function openArchive() {
     root.focus({ preventScroll: true });
     root.querySelectorAll('.logsave_page textarea').forEach(growToFit);
     await shown;
+    pages.stop();
 }
 
 // ---------------------------------------------------------------- 퀵 리플라이용 명령어

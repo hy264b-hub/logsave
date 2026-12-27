@@ -75,6 +75,16 @@
     text-align: left;
 }
 
+.logsave_archive,
+.logsave_dialog {
+    -webkit-tap-highlight-color: transparent;
+}
+
+.logsave_list,
+.logsave_scroll {
+    overscroll-behavior: contain;
+}
+
 .logsave_archive:focus {
     outline: none;
 }
@@ -123,10 +133,12 @@
     white-space: nowrap;
 }
 
-.logsave_archive .logsave_button_plain:hover,
-.logsave_dialog .logsave_button_plain:hover {
-    background: var(--ls-accent-soft);
-    color: var(--ls-accent);
+@media (hover: hover) {
+    .logsave_archive .logsave_button_plain:hover,
+    .logsave_dialog .logsave_button_plain:hover {
+        background: var(--ls-accent-soft);
+        color: var(--ls-accent);
+    }
 }
 
 .logsave_dialog .logsave_button_plain:disabled {
@@ -221,10 +233,16 @@
     display: none;
 }
 
-.logsave_more summary:hover,
 .logsave_more[open] summary {
     background: var(--ls-accent-soft);
     color: var(--ls-accent);
+}
+
+@media (hover: hover) {
+    .logsave_more summary:hover {
+        background: var(--ls-accent-soft);
+        color: var(--ls-accent);
+    }
 }
 
 .logsave_menu {
@@ -311,8 +329,10 @@
     font-size: 17px;
 }
 
-.logsave_archive .logsave_rail_button:hover {
-    background: var(--ls-soft);
+@media (hover: hover) {
+    .logsave_archive .logsave_rail_button:hover {
+        background: var(--ls-soft);
+    }
 }
 
 .logsave_archive .logsave_rail_button[aria-current] {
@@ -390,8 +410,10 @@
     font-size: 14px;
 }
 
-.logsave_archive .logsave_chip:hover {
-    color: var(--ls-accent);
+@media (hover: hover) {
+    .logsave_archive .logsave_chip:hover {
+        color: var(--ls-accent);
+    }
 }
 
 .logsave_archive .logsave_chip[aria-pressed="true"] {
@@ -419,8 +441,10 @@
     text-align: left;
 }
 
-.logsave_archive .logsave_month:hover {
-    background: var(--ls-soft);
+@media (hover: hover) {
+    .logsave_archive .logsave_month:hover {
+        background: var(--ls-soft);
+    }
 }
 
 .logsave_month b {
@@ -460,8 +484,10 @@
     overflow-wrap: anywhere;
 }
 
-.logsave_item:hover {
-    box-shadow: var(--ls-shadow);
+@media (hover: hover) {
+    .logsave_item:hover {
+        box-shadow: var(--ls-shadow);
+    }
 }
 
 .logsave_item > b,
@@ -493,11 +519,14 @@
 
 .logsave_foot {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     margin-top: auto;
     padding-top: 12px;
+}
+
+.logsave_foot small {
+    flex: none;
 }
 
 .logsave_foot i {
@@ -514,7 +543,7 @@
 }
 
 .logsave_tag {
-    max-width: 100%;
+    min-width: 0;
     padding: 2px 9px;
     overflow: hidden;
     border-radius: 99px;
@@ -550,8 +579,10 @@
     overflow-wrap: anywhere;
 }
 
-.logsave_folder:hover {
-    box-shadow: var(--ls-shadow);
+@media (hover: hover) {
+    .logsave_folder:hover {
+        box-shadow: var(--ls-shadow);
+    }
 }
 
 .logsave_folder .logsave_avatar {
@@ -817,8 +848,10 @@
     align-items: flex-end;
 }
 
-.logsave_archive .logsave_pager button:hover {
-    background: var(--ls-accent-soft);
+@media (hover: hover) {
+    .logsave_archive .logsave_pager button:hover {
+        background: var(--ls-accent-soft);
+    }
 }
 
 .logsave_pager button span {
@@ -900,8 +933,10 @@
     margin-top: 2px;
 }
 
-.logsave_pick label:hover {
-    background: var(--ls-soft);
+@media (hover: hover) {
+    .logsave_pick label:hover {
+        background: var(--ls-soft);
+    }
 }
 
 .logsave_pick label:has(:checked) {
@@ -926,8 +961,9 @@
 }
 
 .popup:has(.logsave_dialog) .popup-controls .popup-button-ok {
-    background: var(--ls-accent);
-    color: var(--ls-card);
+    /* 초점을 받거나 누를 때 실리태번이 배경을 바꾸면 글씨가 보이지 않는다. */
+    background: var(--ls-accent) !important;
+    color: var(--ls-card) !important;
 }
 
 /* ---------- 노션 ---------- */
@@ -978,7 +1014,7 @@
 
 /* ---------- 휴대폰: 화면을 가득 채우고 목록과 본문을 하나씩 보여 준다 ---------- */
 
-@media screen and (max-width: 768px) {
+@media screen and (max-width: 768px), screen and (max-height: 500px) {
     .popup:has(.logsave_archive) {
         width: 100vw;
         max-width: 100vw !important;
@@ -997,7 +1033,7 @@
         grid-template-rows: auto minmax(0, 1fr);
         grid-template-columns: minmax(0, 1fr);
         gap: 6px;
-        padding: 8px 14px 0;
+        padding: calc(6px + env(safe-area-inset-top)) 14px 0;
     }
 
     .logsave_rail {
@@ -1045,7 +1081,7 @@
     }
 
     .logsave_grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
         gap: 10px;
     }
 
@@ -1067,12 +1103,65 @@
         border-radius: 0;
     }
 
+    /* 한 손으로 쓸 수 있게 엄지가 닿는 아래쪽에 둔다. */
     .logsave_tools {
-        padding: 8px 10px;
+        order: 1;
+        justify-content: space-between;
+        gap: 0;
+        padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+        border-top: 1px solid var(--ls-line);
+    }
+
+    .logsave_tools .logsave_menu {
+        top: auto;
+        bottom: 50px;
+    }
+
+    .logsave_archive .logsave_back {
+        margin: 0;
+    }
+
+    .logsave_tools > .logsave_button_plain:not(.logsave_back) span {
+        display: none;
+    }
+
+    /* 손가락으로 누르기 충분한 크기 */
+    .logsave_archive .logsave_button_plain,
+    .logsave_dialog .logsave_button_plain,
+    .logsave_more summary {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .logsave_archive .logsave_font .logsave_button_plain {
+        padding: 0;
+    }
+
+    .logsave_archive .logsave_chip {
+        min-height: 40px;
+        padding: 0 16px;
+    }
+
+    .logsave_archive .logsave_category {
+        min-height: 36px;
+    }
+
+    .logsave_archive .logsave_menu .logsave_button_plain {
+        min-height: 48px;
+    }
+
+    .logsave_item:active,
+    .logsave_folder:active {
+        transform: scale(0.98);
+    }
+
+    .popup:has(.logsave_dialog) .popup-controls .menu_button {
+        flex: 1;
+        min-height: 48px;
     }
 
     .logsave_page {
-        padding: 6px 22px calc(40px + env(safe-area-inset-bottom));
+        padding: calc(18px + env(safe-area-inset-top)) 22px 32px;
     }
 
     .logsave_archive .logsave_title {
