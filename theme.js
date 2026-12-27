@@ -59,11 +59,17 @@ export function getHue(ownerKey) {
     return hues.get(ownerKey);
 }
 
+/** 상태창에 쓰이는 코드처럼 읽을 글이 아닌 부분을 뺀다. 닫히지 않은 채 끝난 것도 끝까지 뺀다. */
+export const stripMarkup = (text) => text
+    .replace(/```[^]*?(?:```|$)/g, block => /<\w/.test(block) ? ' ' : block)
+    .replace(/<(style|script|head)\b[^]*?(?:<\/\1>|$)/gi, ' ')
+    .replace(/<!--[^]*?(?:-->|$)/g, ' ');
+
 /** 로그에서 캐릭터의 대사 한 줄을 고른다. */
 export function pickQuote(entries, attempts = 12) {
     for (let i = 0; i < attempts && entries.length; i++) {
         const entry = entries[Math.floor(Math.random() * entries.length)];
-        const text = entry.messages.filter(x => !x.is_user).map(x => String(x.mes ?? '').replace(/<[^>]*>|```[^]*?```|[*_]/g, '')).join('\n');
+        const text = entry.messages.filter(x => !x.is_user).map(x => stripMarkup(String(x.mes ?? '')).replace(/<[^>]*>|```[^]*?```|[*_]/g, '')).join('\n');
         const quotes = [...text.matchAll(/["“]([^"“”\n]{6,42})["”]/g)].map(x => x[1].trim());
         if (quotes.length) return { entry, text: quotes[Math.floor(Math.random() * quotes.length)] };
     }

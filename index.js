@@ -1,6 +1,7 @@
+import { renderEmbeds } from './embed.js';
 import * as notion from './notion.js';
 import { getSettings, saveSettings } from './settings.js';
-import { getHue, getImageUrl, paintStatusBar, pickQuote } from './theme.js';
+import { getHue, getImageUrl, paintStatusBar, pickQuote, stripMarkup } from './theme.js';
 import { addEntry, loadEntries, moveOwner, removeEntry, updateEntry } from './storage.js';
 
 const getContext = () => SillyTavern.getContext();
@@ -89,8 +90,12 @@ async function guard(action) {
 }
 
 function snippet(text, length) {
-    // 긴 글 전체를 다듬지 않도록, 넉넉한 앞부분만 본다.
-    const flat = String(text ?? '').slice(0, 4000).replace(/<[^>]*>/g, ' ').replace(/[*_#`~>]/g, '').replace(/\s+/g, ' ').trim();
+    // 긴 글 전체를 다듬지 않도록, 상태창 코드를 뺀 넉넉한 앞부분만 본다.
+    return shorten(stripMarkup(String(text ?? '')).slice(0, 4000), length);
+}
+
+function shorten(text, length) {
+    const flat = text.replace(/<[^>]*>/g, ' ').replace(/[*_#`~>]/g, '').replace(/\s+/g, ' ').trim();
     return flat.length > length ? `${flat.slice(0, length)}…` : flat;
 }
 
@@ -134,6 +139,11 @@ function getOwnerName({ ownerKey, ownerName }) {
 /** 제목을 정하지 않은 로그에 붙이는, 본문 앞부분 */
 function getAutoTitle(messages) {
     return snippet(messages.at(-1).mes, 30) || '제목 없음';
+}
+
+/** 1.5.1까지는 상태창 코드가 제목에 섞였으므로, 그때 붙은 제목도 자동 제목으로 본다. */
+function isAutoTitled({ title, messages }) {
+    return title === getAutoTitle(messages) || title === shorten(String(messages.at(-1).mes ?? '').slice(0, 4000), 30);
 }
 
 function createEntry(messages, { title, category }) {
@@ -753,7 +763,7 @@ async function openArchive() {
 
     function createItem(entry, query) {
         // 자동으로 붙은 제목은 본문과 같은 말이므로, 본문만 보여 준다.
-        const isTitled = entry.title !== getAutoTitle(entry.messages);
+        const isTitled = !isAutoTitled(entry);
         const item = el('div', { className: 'logsave_item interactable', tabIndex: 0 },
             isTitled ? el('b', {}, ...highlight(entry.title, query)) : null,
             el('p', {}, ...highlight(snippetAround(entry.messages, query, 160), query)),
@@ -826,7 +836,7 @@ async function openArchive() {
         const index = visible.findIndex(x => x.id === entry.id);
         const link = (target, label, className) => {
             if (!target) return el('span');
-            const button = el('button', { type: 'button', className }, el('small', { textContent: label }), el('span', { textContent: target.title }));
+            const button = el('button', { type: 'button', className }, el('small', { textContent: label }), el('span', { textContent: isAutoTitled(target) ? getAutoTitle(target.messages) : target.title }));
             button.addEventListener('click', () => read(target.id));
             return button;
         };
@@ -843,7 +853,7 @@ async function openArchive() {
         const field = (key, tag, label) => {
             const autoTitle = getAutoTitle(entry.messages);
             const input = el(tag, { className: `logsave_input logsave_${key}`, value: entry[key], placeholder: label, title: label });
-            if (key === 'title' && entry.title === autoTitle) input.value = '';
+            if (key === 'title' && isAutoTitled(entry)) input.value = '';
             if (tag === 'textarea') {
                 input.rows = 1;
                 input.addEventListener('input', () => growToFit(input));
@@ -868,6 +878,7 @@ async function openArchive() {
             const text = el('div', { className: 'mes_text' });
             // 실리태번의 메시지 렌더러를 쓰므로 마크다운과 정규식 스크립트, HTML 정화가 똑같이 적용된다.
             text.innerHTML = context.messageFormatting(message.extra?.display_text ?? message.mes, message.name, false, Boolean(message.is_user), -1);
+            renderEmbeds(text);
             // 캐릭터 혼자 말한 로그에서는 이름이 이미 위에 나와 있다.
             const needsName = entry.messages.length > 1 || message.name !== getOwnerName(entry);
             const block = el('div', { className: 'logsave_message' }, needsName ? el('b', { textContent: message.name }) : null, text);
