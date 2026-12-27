@@ -145,6 +145,44 @@ async function archiveMessages(ids, { title, category, removal }) {
     return entry;
 }
 
+let isMoving = false;
+
+/** 창을 띄우지 않고 메시지 하나를 바로 옮긴다. 다른 스와이프도 함께 보관되므로 잃는 글이 없다. */
+async function moveMessage(messageId) {
+    if (isMoving) return;
+    isMoving = true;
+    try {
+        const { chat, getCurrentChatId } = getContext();
+        if (!chat[messageId]) return;
+        const chatId = getCurrentChatId();
+        const before = [...chat];
+        const entry = await archiveMessages([messageId], { removal: 'message' });
+        const after = [...getContext().chat];
+        // 지우지 못한 경우에는 archiveMessages가 이미 이유를 알렸다.
+        if (getCurrentChatId() !== chatId || after.length >= before.length) return;
+
+        toastr.success('실행 취소하려면 여기를 누르세요.', '아카이브로 옮겼습니다', {
+            timeOut: 8000,
+            onclick: () => guard(() => undoMove(entry, chatId, before, after)),
+        });
+    } finally {
+        isMoving = false;
+    }
+}
+
+/** 원래 자리에 되돌린다. 옮긴 뒤에 이어진 새 메시지는 그대로 뒤에 둔다. */
+async function undoMove(entry, chatId, before, after) {
+    const { chat, getCurrentChatId, saveChat, reloadCurrentChat } = getContext();
+    if (getCurrentChatId() !== chatId || !after.every((message, i) => chat[i] === message)) {
+        throw new Error('그 사이 채팅이 바뀌어 되돌릴 수 없습니다. 아카이브의 "채팅에 넣기"를 이용해 주세요');
+    }
+    chat.splice(0, after.length, ...before);
+    await saveChat();
+    await reloadCurrentChat();
+    await removeEntry(entry.id);
+    toastr.info('채팅으로 되돌렸습니다');
+}
+
 async function openSaveDialog(messageId) {
     const context = getContext();
     const { chat, Popup, POPUP_TYPE, POPUP_RESULT } = context;
@@ -526,10 +564,15 @@ function registerCommands() {
 function addButtons() {
     // 템플릿에 넣으면 앞으로 그려질 모든 메시지에 버튼이 생긴다.
     $('#message_template .extraMesButtons, #chat .extraMesButtons').append(
-        '<div class="mes_button logsave_button fa-solid fa-box-archive" title="로그 아카이브에 저장"></div>',
+        '<div class="mes_button logsave_button fa-solid fa-box-archive" title="골라서 아카이브에 저장"></div>'
+        + '<div class="mes_button logsave_move fa-solid fa-file-import" title="아카이브로 바로 옮기기"></div>',
     );
     $(document).on('click', '.logsave_button', function () {
         guard(() => openSaveDialog(Number($(this).closest('.mes').attr('mesid'))));
+    });
+
+    $(document).on('click', '.logsave_move', function () {
+        guard(() => moveMessage(Number($(this).closest('.mes').attr('mesid'))));
     });
 
     const item = el('div', { id: 'logsave_open', className: 'list-group-item flex-container flexGap5 interactable', tabIndex: 0 },
