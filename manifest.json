@@ -1,0 +1,12 @@
+{
+    "display_name": "Logsave - IF 보관함",
+    "loading_order": 100,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "hy264b-hub",
+    "version": "0.1.0",
+    "homePage": "https://github.com/hy264b-hub/logsave",
+    "auto_update": false
+}
