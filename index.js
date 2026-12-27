@@ -20,12 +20,22 @@ function el(tag, props = {}, ...children) {
 }
 
 function iconButton(icon, label, onClick) {
-    const button = el('div', { className: 'menu_button menu_button_icon interactable', tabIndex: 0, title: label },
+    const button = el('button', { type: 'button', className: 'logsave_button_plain', title: label },
         el('i', { className: `fa-solid ${icon}` }),
         el('span', { textContent: label }),
     );
     button.addEventListener('click', () => guard(onClick));
     return button;
+}
+
+function getSettings() {
+    return { removal: 'none', fontSize: 16, ...getContext().extensionSettings.logsave };
+}
+
+function saveSettings(patch) {
+    const context = getContext();
+    context.extensionSettings.logsave = { ...getSettings(), ...patch };
+    context.saveSettingsDebounced();
 }
 
 function empty(icon, text) {
@@ -193,18 +203,18 @@ async function openSaveDialog(messageId) {
     const categories = [...new Set(entries.map(x => x.category).filter(Boolean))];
     const swipeCount = target.swipes?.length ?? 0;
 
-    const title = el('input', { type: 'text', className: 'text_pole', id: 'logsave_title', value: snippet(target.mes, 30) });
-    const category = el('input', { type: 'text', className: 'text_pole', id: 'logsave_category', value: lastCategory, placeholder: '예: 명장면, 현대 AU' });
+    const title = el('input', { type: 'text', className: 'logsave_input', id: 'logsave_title', value: snippet(target.mes, 30) });
+    const category = el('input', { type: 'text', className: 'logsave_input', id: 'logsave_category', value: lastCategory, placeholder: '예: 명장면, 현대 AU' });
     const datalist = el('datalist', { id: 'logsave_categories' }, ...categories.map(value => el('option', { value })));
     category.setAttribute('list', datalist.id);
 
-    const removal = el('select', { className: 'text_pole', id: 'logsave_removal' },
+    const removal = el('select', { className: 'logsave_input', id: 'logsave_removal' },
         el('option', { value: 'none', textContent: '채팅에 남겨 두기' }),
         swipeCount > 1 ? el('option', { value: 'swipe', textContent: '지금 보이는 스와이프만 지우기' }) : null,
         el('option', { value: 'message', textContent: '채팅에서 지우기' }),
     );
     // 지난번 선택을 따르되, 다른 스와이프에 원래 답변이 있을 수 있으면 덜 지우는 쪽을 고른다.
-    const remembered = context.extensionSettings.logsave?.removal ?? 'none';
+    const remembered = getSettings().removal;
     removal.value = remembered === 'message' && swipeCount > 1 ? 'swipe' : remembered;
 
     const list = el('div', { className: 'logsave_pick' });
@@ -231,7 +241,7 @@ async function openSaveDialog(messageId) {
             if (!isTarget && swipeOnly) box.checked = false;
             box.disabled = isTarget || swipeOnly;
         }
-        fill.classList.toggle('disabled', swipeOnly);
+        fill.disabled = swipeOnly;
     };
     removal.addEventListener('change', syncBoxes);
     syncBoxes();
@@ -254,8 +264,7 @@ async function openSaveDialog(messageId) {
 
     lastCategory = category.value.trim();
     // '스와이프만'은 이 메시지에만 해당하는 선택이라, 다음에는 '지우기'로 기억한다.
-    context.extensionSettings.logsave = { removal: removal.value === 'none' ? 'none' : 'message' };
-    context.saveSettingsDebounced();
+    saveSettings({ removal: removal.value === 'none' ? 'none' : 'message' });
     const ids = boxes.filter(box => box.checked).map(box => Number(box.dataset.id));
     const entry = await archiveMessages(ids, { title: title.value, category: category.value, removal: removal.value });
     toastr.success(entry.title, '아카이브에 저장했습니다');
@@ -313,6 +322,9 @@ async function restoreEntry(entry) {
 
 // ---------------------------------------------------------------- 아카이브 창
 
+const FONT_MIN = 13;
+const FONT_MAX = 24;
+
 async function openArchive() {
     const context = getContext();
     const { Popup, POPUP_TYPE } = context;
@@ -323,21 +335,23 @@ async function openArchive() {
     /** 지금 보고 있는 캐릭터. null이면 캐릭터 목록을 보여 준다. */
     let owner = getOwner();
     if (owner.key === 'none') owner = null;
+    /** 로그가 아직 없어도 대화 중인 캐릭터는 메뉴에 보여 준다. */
+    const chatOwner = owner;
 
-    const header = el('div', { className: 'logsave_header' });
-    const search = el('input', { type: 'search', className: 'text_pole', placeholder: '제목, 내용, 메모 검색' });
+    const rail = el('nav', { className: 'logsave_rail' });
+    const header = el('header', { className: 'logsave_header' });
+    const search = el('input', { type: 'search', className: 'logsave_input', placeholder: '제목, 내용, 메모 검색' });
     const chips = el('div', { className: 'logsave_chips' });
     const list = el('div', { className: 'logsave_list' });
-    const detail = el('div', { className: 'logsave_detail' });
-    const root = el('div', { className: 'logsave_archive' }, header,
-        el('div', { className: 'logsave_panes' },
-            el('div', { className: 'logsave_side' }, el('div', { className: 'logsave_filters' }, search, chips), list),
-            detail,
-        ),
+    const detail = el('section', { className: 'logsave_detail' });
+    const root = el('div', { className: 'logsave_archive' }, rail,
+        el('section', { className: 'logsave_side' }, header, el('div', { className: 'logsave_filters' }, search, chips), list),
+        detail,
     );
+    const popup = new Popup(root, POPUP_TYPE.TEXT, '', { okButton: '닫기', wide: true, large: true, leftAlign: true });
 
     const getOwn = () => entries.filter(x => x.ownerKey === owner?.key);
-    const formatDate = (time) => new Date(time).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    const formatDate = (time, options = { month: 'long', day: 'numeric' }) => new Date(time).toLocaleDateString('ko-KR', options);
 
     function getVisible() {
         const query = search.value.trim().toLowerCase();
@@ -345,24 +359,51 @@ async function openArchive() {
             && (!query || [x.title, x.memo, ...x.messages.map(m => m.mes)].some(text => String(text ?? '').toLowerCase().includes(query))));
     }
 
-    function renderHeader() {
-        if (!owner) {
-            header.replaceChildren(
-                el('div', { className: 'logsave_avatar' }, el('i', { className: 'fa-solid fa-box-archive' })),
-                el('div', { className: 'logsave_heading' }, el('h3', { textContent: '로그 아카이브' }), el('small', { textContent: `로그 ${entries.length}개` })),
-            );
-            return;
+    /** 캐릭터별 로그 수. 최근에 저장한 캐릭터가 앞에 온다. */
+    function getFolders() {
+        const folders = new Map();
+        for (const entry of entries) {
+            const folder = folders.get(entry.ownerKey) ?? { key: entry.ownerKey, name: getOwnerName(entry), count: 0, latest: 0 };
+            folder.count++;
+            folder.latest = Math.max(folder.latest, entry.savedAt);
+            folders.set(entry.ownerKey, folder);
         }
+        return [...folders.values()].sort((a, b) => b.latest - a.latest);
+    }
+
+    function renderRail() {
+        const railButton = (label, isCurrent, onClick, ...content) => {
+            const button = el('button', { type: 'button', className: 'logsave_rail_button', title: label }, ...content);
+            button.setAttribute('aria-label', label);
+            if (isCurrent) button.setAttribute('aria-current', 'true');
+            button.addEventListener('click', onClick);
+            return button;
+        };
+        const people = getFolders();
+        if (chatOwner && !people.some(x => x.key === chatOwner.key)) people.unshift(chatOwner);
+        rail.replaceChildren(
+            railButton('캐릭터 목록', !owner, () => openOwner(null), el('i', { className: 'fa-solid fa-house' })),
+            el('div', { className: 'logsave_people' }, ...people.map(person =>
+                railButton(person.name, person.key === owner?.key, () => openOwner(person), avatar(person.key, person.name)))),
+            railButton('닫기', false, () => popup.okButton.click(), el('i', { className: 'fa-solid fa-xmark' })),
+        );
+    }
+
+    function renderHeader() {
+        const count = owner ? getOwn().length : entries.length;
         header.replaceChildren(
-            avatar(owner.key, owner.name),
-            el('div', { className: 'logsave_heading' }, el('h3', { textContent: owner.name }), el('small', { textContent: `로그 ${getOwn().length}개` })),
-            iconButton('fa-users', '캐릭터 목록', () => openOwner(null)),
-            iconButton('fa-file-export', '모두 내보내기', () => {
+            el('div', { className: 'logsave_heading' },
+                el('small', { textContent: `로그 아카이브 · ${count}개` }),
+                el('h3', { textContent: owner ? owner.name : '캐릭터 목록' }),
+            ),
+        );
+        if (owner && count) {
+            header.append(iconButton('fa-file-export', '모두 내보내기', () => {
                 const visible = getVisible();
                 if (!visible.length) throw new Error('내보낼 로그가 없습니다');
                 downloadMarkdown(visible, `로그 아카이브 - ${owner.name}`);
-            }),
-        );
+            }));
+        }
     }
 
     function renderChips() {
@@ -383,42 +424,38 @@ async function openArchive() {
     }
 
     function renderFolders() {
-        const folders = new Map();
-        for (const entry of entries) {
-            const folder = folders.get(entry.ownerKey) ?? { key: entry.ownerKey, name: getOwnerName(entry), count: 0, latest: 0 };
-            folder.count++;
-            folder.latest = Math.max(folder.latest, entry.savedAt);
-            folders.set(entry.ownerKey, folder);
-        }
-        const sorted = [...folders.values()].sort((a, b) => b.latest - a.latest);
-        list.replaceChildren(...sorted.map(folder => {
+        const folders = getFolders();
+        list.replaceChildren(...folders.map(folder => {
             const item = el('div', { className: 'logsave_folder interactable', tabIndex: 0 },
                 avatar(folder.key, folder.name),
                 el('b', { textContent: folder.name }),
-                el('small', { textContent: `${folder.count}개 · ${formatDate(folder.latest)}` }),
+                el('small', { textContent: `로그 ${folder.count}개 · ${formatDate(folder.latest)}` }),
             );
             item.addEventListener('click', () => openOwner(folder));
             return item;
         }));
-        if (!sorted.length) list.append(empty('fa-box-open', EMPTY_TEXT));
+        if (!folders.length) list.append(empty('fa-box-open', EMPTY_TEXT));
     }
 
     function renderList() {
         if (!owner) return renderFolders();
         const visible = getVisible();
-        list.replaceChildren(...visible.map(entry => {
+        let month = '';
+        list.replaceChildren();
+        for (const entry of visible) {
+            const entryMonth = formatDate(entry.savedAt, { year: 'numeric', month: 'long' });
+            if (entryMonth !== month) list.append(el('div', { className: 'logsave_month', textContent: entryMonth }));
+            month = entryMonth;
+
             const item = el('div', { className: 'logsave_item interactable', tabIndex: 0 },
-                el('b', { textContent: entry.title }),
+                el('div', { className: 'logsave_item_top' }, el('b', { textContent: entry.title }), el('small', { textContent: formatDate(entry.savedAt) })),
                 el('p', { textContent: snippet(entry.messages.at(-1).mes, 120) }),
-                el('small', {},
-                    entry.category ? el('span', { className: 'logsave_tag', textContent: entry.category }) : null,
-                    formatDate(entry.savedAt),
-                ),
+                entry.category ? el('span', { className: 'logsave_tag', textContent: entry.category }) : null,
             );
             item.classList.toggle('selected', entry.id === selectedId);
             item.addEventListener('click', () => select(entry.id));
-            return item;
-        }));
+            list.append(item);
+        }
         if (!visible.length) {
             list.append(getOwn().length ? empty('fa-magnifying-glass', '조건에 맞는 로그가 없습니다.') : empty('fa-box-open', EMPTY_TEXT));
         }
@@ -429,9 +466,17 @@ async function openArchive() {
         category = null;
         search.value = '';
         root.classList.toggle('folders', !owner);
+        renderRail();
         renderHeader();
         renderChips();
-        select(null);
+        selectDefault();
+        list.scrollTop = 0;
+    }
+
+    /** 넓은 화면에서는 본문 칸을 비워 두지 않고 첫 로그를 펼친다. 휴대폰에서는 목록부터 보여 준다. */
+    function selectDefault() {
+        const isWide = window.matchMedia('(min-width: 769px)').matches;
+        select(isWide ? getVisible()[0]?.id ?? null : null);
     }
 
     function select(id) {
@@ -449,7 +494,8 @@ async function openArchive() {
         }
 
         const field = (key, tag, label) => {
-            const input = el(tag, { className: `text_pole logsave_${key}`, value: entry[key], placeholder: label, title: label });
+            const input = el(tag, { className: `logsave_input logsave_${key}`, value: entry[key], placeholder: label, title: label });
+            if (tag === 'textarea') input.rows = 1;
             input.addEventListener('change', () => guard(async () => {
                 const value = key === 'title' ? input.value.trim() || '제목 없음' : input.value.trim();
                 input.value = value;
@@ -469,37 +515,56 @@ async function openArchive() {
             return block;
         });
 
+        const page = el('article', { className: 'logsave_page' },
+            field('title', 'input', '제목'),
+            el('div', { className: 'logsave_meta' },
+                field('category', 'input', '분류 추가'),
+                el('small', { textContent: formatDate(entry.savedAt, { year: 'numeric', month: 'long', day: 'numeric' }) }),
+            ),
+            field('memo', 'textarea', '메모 남기기'),
+            ...messages,
+        );
+        const resize = (step) => {
+            const fontSize = Math.min(FONT_MAX, Math.max(FONT_MIN, getSettings().fontSize + step));
+            page.style.setProperty('--logsave-font-size', `${fontSize}px`);
+            if (step) saveSettings({ fontSize });
+        };
+        resize(0);
+
         const back = iconButton('fa-arrow-left', '목록', () => select(null));
         back.classList.add('logsave_back');
+        const smaller = iconButton('fa-minus', '글자 작게', () => resize(-1));
+        const larger = iconButton('fa-plus', '글자 크게', () => resize(1));
         const current = () => entries.find(x => x.id === entry.id) ?? entry;
+
         detail.replaceChildren(
+            el('div', { className: 'logsave_tools' }, back,
+                el('div', { className: 'logsave_font' }, smaller, el('span', { textContent: '가' }), larger),
+            ),
             el('div', { className: 'logsave_actions' },
-                back,
                 iconButton('fa-copy', '복사', () => copyText(current().messages.map(x => x.mes).join('\n\n'))),
                 iconButton('fa-file-arrow-down', '내보내기', () => downloadMarkdown([current()], current().title)),
                 iconButton('fa-reply', '채팅에 넣기', () => restoreEntry(current())),
                 iconButton('fa-trash-can', '삭제', async () => {
                     if (!await Popup.show.confirm('아카이브에서 삭제', '되돌릴 수 없습니다. 삭제할까요?')) return;
                     entries = await removeEntry(entry.id);
+                    renderRail();
                     renderHeader();
                     renderChips();
-                    select(null);
+                    selectDefault();
                 }),
             ),
-            el('article', { className: 'logsave_page' },
-                field('title', 'input', '제목'),
-                el('div', { className: 'logsave_meta' }, field('category', 'input', '분류 추가'), el('small', { textContent: formatDate(entry.savedAt) })),
-                field('memo', 'textarea', '메모 남기기'),
-                ...messages,
-            ),
+            el('div', { className: 'logsave_scroll' }, page),
         );
-        detail.scrollTop = 0;
     }
 
     search.addEventListener('input', renderList);
     openOwner(owner);
-
-    await new Popup(root, POPUP_TYPE.TEXT, '', { okButton: '닫기', wide: true, large: true, leftAlign: true }).show();
+    const shown = popup.show();
+    // 팝업이 첫 버튼에 초점을 주면 집 아이콘이 선택된 것처럼 보인다.
+    root.tabIndex = -1;
+    root.focus({ preventScroll: true });
+    await shown;
 }
 
 // ---------------------------------------------------------------- 퀵 리플라이용 명령어
