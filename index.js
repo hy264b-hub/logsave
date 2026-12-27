@@ -74,8 +74,30 @@ async function guard(action) {
 }
 
 function snippet(text, length) {
-    const flat = String(text ?? '').replace(/<[^>]*>/g, ' ').replace(/[*_#`~>]/g, '').replace(/\s+/g, ' ').trim();
+    // 긴 글 전체를 다듬지 않도록, 넉넉한 앞부분만 본다.
+    const flat = String(text ?? '').slice(0, 4000).replace(/<[^>]*>/g, ' ').replace(/[*_#`~>]/g, '').replace(/\s+/g, ' ').trim();
     return flat.length > length ? `${flat.slice(0, length)}…` : flat;
+}
+
+/** 검색어가 나온 곳의 앞뒤를 보여 준다. 본문에 없으면 앞부분을 보여 준다. */
+function snippetAround(messages, query, length) {
+    for (const { mes } of query ? messages : []) {
+        const text = String(mes ?? '');
+        const index = text.toLowerCase().indexOf(query);
+        if (index < 0) continue;
+        const start = Math.max(0, index - 25);
+        const found = snippet(text.slice(start), length);
+        return start ? `…${found}` : found;
+    }
+    return snippet(messages.at(-1).mes, length);
+}
+
+/** 검색어를 표시한 글. HTML로 해석하지 않는다. */
+function highlight(text, query) {
+    const index = query ? text.toLowerCase().indexOf(query) : -1;
+    if (index < 0) return [text];
+    const end = index + query.length;
+    return [text.slice(0, index), el('mark', { textContent: text.slice(index, end) }), text.slice(end)];
 }
 
 function getOwner() {
@@ -234,13 +256,16 @@ async function openSaveDialog(messageId) {
     const target = chat[messageId];
     if (!target) return;
 
-    const entries = await loadEntries();
-    const categories = [...new Set(entries.map(x => x.category).filter(Boolean))];
     const swipeCount = target.swipes?.length ?? 0;
 
     const title = el('input', { type: 'text', className: 'logsave_input', id: 'logsave_title', value: snippet(target.mes, 30) });
     const category = el('input', { type: 'text', className: 'logsave_input', id: 'logsave_category', value: lastCategory, placeholder: '예: 명장면, 현대 AU' });
-    const datalist = el('datalist', { id: 'logsave_categories' }, ...categories.map(value => el('option', { value })));
+    const datalist = el('datalist', { id: 'logsave_categories' });
+    // 분류 제안은 창을 먼저 띄운 뒤에 채운다. 실패해도 저장에는 지장이 없다.
+    loadEntries().then(entries => {
+        const categories = [...new Set(entries.map(x => x.category).filter(Boolean))];
+        datalist.append(...categories.map(value => el('option', { value })));
+    }).catch(error => console.warn('[Logsave]', error));
     category.setAttribute('list', datalist.id);
 
     const removal = el('select', { className: 'logsave_input', id: 'logsave_removal' },
@@ -425,6 +450,10 @@ async function restoreEntry(entry) {
 
 // ---------------------------------------------------------------- 아카이브 창
 
+/** 목록을 한 번에 그리는 개수. 아래로 내리면 이어서 그린다. */
+const PAGE_SIZE = 40;
+/** 분류 자리에 들어가는, 즐겨찾기만 보기 */
+const STARRED = Symbol('starred');
 const FONT_MIN = 13;
 const FONT_MAX = 24;
 
@@ -458,7 +487,7 @@ async function openArchive() {
 
     function getVisible() {
         const query = search.value.trim().toLowerCase();
-        return getOwn().filter(x => (category === null || x.category === category)
+        return getOwn().filter(x => (category === null || (category === STARRED ? x.starred : x.category === category))
             && (!query || [x.title, x.memo, ...x.messages.map(m => m.mes)].some(text => String(text ?? '').toLowerCase().includes(query))));
     }
 
@@ -527,17 +556,25 @@ async function openArchive() {
     }
 
     function renderChips() {
-        const categories = [...new Set(getOwn().map(x => x.category))].sort();
-        if (!categories.includes(category)) category = null;
-        // 분류를 쓰지 않는 동안에는 고를 것이 없으므로 숨긴다.
-        const options = categories.some(Boolean) ? [null, ...categories] : [];
+        const own = getOwn();
+        const counts = new Map();
+        for (const entry of own) counts.set(entry.category, (counts.get(entry.category) ?? 0) + 1);
+        // 많이 쓴 분류가 앞에, 미분류는 맨 뒤에 온다.
+        const categories = [...counts.keys()].sort((a, b) => !a - !b || counts.get(b) - counts.get(a) || a.localeCompare(b));
+        const hasStar = own.some(x => x.starred);
+        if (category === STARRED ? !hasStar : !counts.has(category)) category = null;
+        // 고를 것이 없는 동안에는 숨긴다.
+        const options = [...hasStar ? [STARRED] : [], ...categories.some(Boolean) ? categories : []];
+        if (options.length) options.unshift(null);
+        const label = (value) => value === null ? '전체' : value === STARRED ? '★ 즐겨찾기' : value || NO_CATEGORY;
         chips.replaceChildren(...options.map(value => {
-            const chip = el('button', { type: 'button', className: 'logsave_chip', textContent: value === null ? '전체' : value || NO_CATEGORY });
+            const chip = el('button', { type: 'button', className: 'logsave_chip', textContent: label(value) });
             chip.setAttribute('aria-pressed', String(value === category));
             chip.addEventListener('click', () => {
                 category = value;
                 renderChips();
                 renderList();
+                list.scrollTop = 0;
             });
             return chip;
         }));
@@ -578,37 +615,64 @@ async function openArchive() {
         if (!folders.length) list.append(empty('fa-box-open', EMPTY_TEXT));
     }
 
+    /** 아직 그리지 않은 로그 */
+    let pending = [];
+    let lastMonth = '';
+
     function renderList() {
         if (!owner) return renderFolders();
-        const visible = getVisible();
-        let month = '';
+        pending = getVisible();
+        lastMonth = '';
         list.replaceChildren();
-        for (const entry of visible) {
-            const entryMonth = formatDate(entry.savedAt, { year: 'numeric', month: 'long' });
-            if (entryMonth !== month) list.append(el('div', { className: 'logsave_month', textContent: entryMonth }));
-            month = entryMonth;
-
-            // 자동으로 붙은 제목은 본문과 같은 말이므로, 본문만 보여 준다.
-            const isTitled = entry.title !== getAutoTitle(entry.messages);
-            const item = el('div', { className: 'logsave_item interactable', tabIndex: 0 },
-                el('div', { className: 'logsave_date' },
-                    el('b', { textContent: new Date(entry.savedAt).getDate() }),
-                    el('small', { textContent: formatDate(entry.savedAt, { weekday: 'short' }) }),
-                ),
-                el('div', { className: 'logsave_text' },
-                    isTitled ? el('b', { textContent: entry.title }) : null,
-                    el('p', { textContent: snippet(entry.messages.at(-1).mes, 160) }),
-                    entry.category ? el('span', { className: 'logsave_tag', textContent: entry.category }) : null,
-                ),
-            );
-            item.classList.toggle('titled', isTitled);
-            item.classList.toggle('selected', entry.id === selectedId);
-            item.addEventListener('click', () => select(entry.id));
-            list.append(item);
-        }
-        if (!visible.length) {
+        if (!pending.length) {
             list.append(getOwn().length ? empty('fa-magnifying-glass', '조건에 맞는 로그가 없습니다.') : empty('fa-box-open', EMPTY_TEXT));
         }
+        renderMore();
+    }
+
+    function renderMore(count = PAGE_SIZE) {
+        const query = search.value.trim().toLowerCase();
+        for (const entry of pending.splice(0, count)) {
+            const month = formatDate(entry.savedAt, { year: 'numeric', month: 'long' });
+            if (month !== lastMonth) list.append(el('div', { className: 'logsave_month', textContent: month }));
+            lastMonth = month;
+            list.append(createItem(entry, query));
+        }
+    }
+
+    function createItem(entry, query) {
+        // 자동으로 붙은 제목은 본문과 같은 말이므로, 본문만 보여 준다.
+        const isTitled = entry.title !== getAutoTitle(entry.messages);
+        const item = el('div', { className: 'logsave_item interactable', tabIndex: 0 },
+            el('div', { className: 'logsave_date' },
+                el('b', { textContent: new Date(entry.savedAt).getDate() }),
+                el('small', { textContent: formatDate(entry.savedAt, { weekday: 'short' }) }),
+                entry.starred ? el('i', { className: 'fa-solid fa-star', title: '즐겨찾기' }) : null,
+            ),
+            el('div', { className: 'logsave_text' },
+                isTitled ? el('b', {}, ...highlight(entry.title, query)) : null,
+                el('p', {}, ...highlight(snippetAround(entry.messages, query, 160), query)),
+                entry.category ? el('span', { className: 'logsave_tag', textContent: entry.category }) : null,
+            ),
+        );
+        item.dataset.id = entry.id;
+        item.classList.toggle('titled', isTitled);
+        item.classList.toggle('selected', entry.id === selectedId);
+        item.addEventListener('click', () => select(entry.id));
+        return item;
+    }
+
+    /** 로그 하나만 고쳤을 때는 그 카드만 바꿔, 보던 자리를 잃지 않게 한다. */
+    function refreshAfterEdit(id) {
+        const previous = category;
+        renderChips();
+        // 보던 분류의 마지막 로그가 빠지면 필터가 전체로 풀린다.
+        if (category !== previous) return renderList();
+        const entry = getVisible().find(x => x.id === id);
+        const old = list.querySelector(`[data-id="${CSS.escape(id)}"]`);
+        // 분류를 바꿔 지금 목록에서 빠지는 경우 등은 다시 그린다.
+        if (!entry || !old) return renderList();
+        old.replaceWith(createItem(entry, search.value.trim().toLowerCase()));
     }
 
     function openOwner(next) {
@@ -620,6 +684,7 @@ async function openArchive() {
         renderRail();
         renderHeader();
         renderChips();
+        renderList();
         selectDefault();
         list.scrollTop = 0;
     }
@@ -633,7 +698,7 @@ async function openArchive() {
     function select(id) {
         selectedId = id;
         root.classList.toggle('reading', id !== null);
-        renderList();
+        for (const item of list.querySelectorAll('.logsave_item')) item.classList.toggle('selected', item.dataset.id === id);
         renderDetail();
     }
 
@@ -663,8 +728,7 @@ async function openArchive() {
                 input.value = input.value.trim();
                 const value = key === 'title' ? input.value.replace(/\s+/g, ' ') || autoTitle : input.value;
                 entries = await updateEntry(entry.id, { [key]: value });
-                renderChips();
-                renderList();
+                refreshAfterEdit(entry.id);
             }));
             return input;
         };
@@ -701,6 +765,14 @@ async function openArchive() {
 
         const back = iconButton('fa-arrow-left', '목록', () => select(null));
         back.classList.add('logsave_back');
+        const star = iconButton('fa-star', '즐겨찾기', async () => {
+            const starred = !current().starred;
+            entries = await updateEntry(entry.id, { starred });
+            star.setAttribute('aria-pressed', String(starred));
+            refreshAfterEdit(entry.id);
+        });
+        star.classList.add('logsave_star');
+        star.setAttribute('aria-pressed', String(Boolean(entry.starred)));
         const smaller = iconButton('fa-minus', '글자 작게', () => resize(-1));
         const larger = iconButton('fa-plus', '글자 크게', () => resize(1));
         const current = () => entries.find(x => x.id === entry.id) ?? entry;
@@ -708,6 +780,7 @@ async function openArchive() {
         detail.replaceChildren(
             el('div', { className: 'logsave_tools' }, back,
                 el('div', { className: 'logsave_font' }, smaller, el('span', { textContent: '가' }), larger),
+                star,
                 iconButton('fa-copy', '복사', () => copyText(current().messages.map(x => x.mes).join('\n\n'))),
                 moreMenu('로그 메뉴',
                     iconButton('fa-file-arrow-down', '내보내기', () => downloadMarkdown([current()], current().title)),
@@ -725,6 +798,7 @@ async function openArchive() {
                         renderRail();
                         renderHeader();
                         renderChips();
+                        renderList();
                         selectDefault();
                     }),
                 ),
@@ -735,7 +809,18 @@ async function openArchive() {
         growToFit(memo);
     }
 
-    search.addEventListener('input', renderList);
+    // 한 글자마다가 아니라 입력이 잠깐 멈췄을 때 찾는다.
+    let searchTimer = 0;
+    search.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => {
+            renderList();
+            list.scrollTop = 0;
+        }, 150);
+    });
+    list.addEventListener('scroll', () => {
+        if (owner && pending.length && list.scrollTop + list.clientHeight > list.scrollHeight - 800) renderMore();
+    });
     // 메뉴 바깥을 누르면 열린 메뉴를 닫는다.
     root.addEventListener('click', (event) => {
         for (const menu of root.querySelectorAll('.logsave_more[open]')) {

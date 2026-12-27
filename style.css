@@ -371,8 +371,10 @@
 .logsave_chips {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
     gap: 6px;
-    overflow-x: auto;
+    max-height: 116px;
+    overflow: auto;
     scrollbar-width: none;
 }
 
@@ -455,6 +457,19 @@
 .logsave_item.selected .logsave_date b,
 .logsave_item.selected .logsave_date small {
     color: var(--ls-accent);
+}
+
+.logsave_date i {
+    margin-top: 7px;
+    color: #e8a723;
+    font-size: 13px;
+}
+
+.logsave_text mark {
+    border-radius: 4px;
+    background: var(--ls-accent-soft);
+    color: var(--ls-accent);
+    font-weight: 600;
 }
 
 .logsave_text {
@@ -578,6 +593,11 @@
     padding: 0 11px;
 }
 
+.logsave_archive .logsave_star[aria-pressed="true"] {
+    color: #e8a723;
+}
+
+.logsave_star span,
 .logsave_font .logsave_button_plain span {
     display: none;
 }
@@ -953,6 +973,11 @@
 
     .logsave_people .logsave_rail_button[aria-current] {
         box-shadow: 0 0 0 2px var(--ls-bg), 0 0 0 4px var(--ls-accent);
+    }
+
+    /* 세로 공간이 귀하므로 한 줄로 두고 옆으로 넘긴다. */
+    .logsave_chips {
+        flex-wrap: nowrap;
     }
 
     .logsave_side {
