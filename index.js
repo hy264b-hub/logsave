@@ -30,6 +30,8 @@ function iconButton(icon, label, onClick) {
     return button;
 }
 
+const dialogClass = () => `logsave_dialog${getSettings().dark ? ' logsave_dark' : ''}`;
+
 function empty(icon, text) {
     return el('div', { className: 'logsave_empty' }, el('i', { className: `fa-solid ${icon}` }), el('span', { textContent: text }));
 }
@@ -43,6 +45,23 @@ function avatar(ownerKey, name) {
         node.append(image);
     }
     return node;
+}
+
+/** ⋯ 단추를 누르면 펼쳐지는 메뉴 */
+function moreMenu(label, ...items) {
+    const summary = el('summary', { title: label }, el('i', { className: 'fa-solid fa-ellipsis' }));
+    summary.setAttribute('aria-label', label);
+    const menu = el('details', { className: 'logsave_more' }, summary, el('div', { className: 'logsave_menu' }, ...items));
+    menu.addEventListener('click', (event) => {
+        if (!event.target.closest('summary')) menu.open = false;
+    });
+    return menu;
+}
+
+/** 내용이 길어지면 칸도 함께 늘린다. 화면에 붙은 뒤에 불러야 높이를 잴 수 있다. */
+function growToFit(area) {
+    area.style.height = 'auto';
+    area.style.height = `${area.scrollHeight}px`;
 }
 
 async function guard(action) {
@@ -75,12 +94,17 @@ function getOwnerName({ ownerKey, ownerName }) {
     return getContext().characters.find(x => `char:${x.avatar}` === ownerKey)?.name ?? ownerName;
 }
 
+/** 제목을 정하지 않은 로그에 붙이는, 본문 앞부분 */
+function getAutoTitle(messages) {
+    return snippet(messages.at(-1).mes, 30) || '제목 없음';
+}
+
 function createEntry(messages, { title, category }) {
     const owner = getOwner();
     const { uuidv4, getCurrentChatId } = getContext();
     return {
         id: uuidv4(),
-        title: title?.trim() || snippet(messages.at(-1).mes, 30) || '제목 없음',
+        title: title?.trim() || getAutoTitle(messages),
         category: category?.trim() || '',
         memo: '',
         savedAt: Date.now(),
@@ -258,7 +282,7 @@ async function openSaveDialog(messageId) {
     syncBoxes();
 
     const row = (input, text) => el('div', { className: 'logsave_row' }, el('label', { htmlFor: input.id, textContent: text }), input);
-    const content = el('div', { className: 'logsave_dialog' },
+    const content = el('div', { className: dialogClass() },
         el('h3', { textContent: '로그 저장' }),
         row(title, '제목'), row(category, '분류'), datalist, row(removal, '원본'),
         boxes.length > 1 ? el('div', { className: 'logsave_pick_head' }, el('span', { textContent: '함께 저장할 메시지' }), fill) : null,
@@ -323,7 +347,7 @@ async function openNotionSettings() {
     const link = el('input', { type: 'url', className: 'logsave_input', id: 'logsave_notion_page', value: settings.pageUrl, placeholder: 'https://www.notion.so/...' });
     const auto = el('input', { type: 'checkbox', checked: settings.auto });
     const guide = el('a', { href: 'https://www.notion.so/profile/integrations', target: '_blank', rel: 'noopener', textContent: '노션 통합 페이지' });
-    const content = el('div', { className: 'logsave_dialog logsave_notion' },
+    const content = el('div', { className: `${dialogClass()} logsave_notion` },
         el('h3', { textContent: '노션 연동' }),
         el('ol', {},
             el('li', {}, guide, '에서 새 통합을 만들고 토큰을 복사합니다.'),
@@ -358,7 +382,7 @@ async function openNotionSettings() {
 /** @returns {Promise<'notion'|'file'|null>} */
 async function askExportTarget(count) {
     const { Popup, POPUP_TYPE, POPUP_RESULT } = getContext();
-    const content = el('div', { className: 'logsave_dialog' },
+    const content = el('div', { className: dialogClass() },
         el('h3', { textContent: `로그 ${count}개 내보내기` }),
         el('span', { textContent: '노션으로 보내면 이미 보낸 로그는 건너뜁니다.' }),
     );
@@ -464,28 +488,42 @@ async function openArchive() {
             railButton('캐릭터 목록', !owner, () => openOwner(null), el('i', { className: 'fa-solid fa-house' })),
             el('div', { className: 'logsave_people' }, ...people.map(person =>
                 railButton(person.name, person.key === owner?.key, () => openOwner(person), avatar(person.key, person.name)))),
-            railButton('노션 연동', false, () => guard(openNotionSettings), el('i', { className: 'fa-solid fa-link' })),
             railButton('닫기', false, () => popup.okButton.click(), el('i', { className: 'fa-solid fa-xmark' })),
         );
     }
 
     function renderHeader() {
         const count = owner ? getOwn().length : entries.length;
+        const { dark } = getSettings();
+        const exportAll = iconButton('fa-file-export', '모두 내보내기', async () => {
+            const visible = getVisible();
+            const target = await askExportTarget(visible.length);
+            if (target === 'file') downloadMarkdown(visible, `로그 아카이브 - ${owner.name}`);
+            if (target === 'notion') await sendAllToNotion(visible);
+        });
+        const find = iconButton('fa-magnifying-glass', '검색', () => {
+            if (root.classList.toggle('searching')) return search.focus();
+            search.value = '';
+            renderList();
+        });
+        find.classList.add('logsave_find');
+
         header.replaceChildren(
             el('div', { className: 'logsave_heading' },
-                el('small', { textContent: `로그 아카이브 · ${count}개` }),
-                el('h3', { textContent: owner ? owner.name : '캐릭터 목록' }),
+                el('h3', { textContent: owner ? owner.name : '로그 아카이브' }),
+                el('small', { textContent: `${count}개` }),
+            ),
+            ...owner && count ? [find] : [],
+            moreMenu('아카이브 메뉴',
+                owner && count ? exportAll : null,
+                iconButton('fa-link', '노션 연동', openNotionSettings),
+                iconButton(dark ? 'fa-sun' : 'fa-moon', dark ? '밝은 화면' : '어두운 화면', () => {
+                    saveSettings({ dark: !dark });
+                    root.classList.toggle('logsave_dark', !dark);
+                    renderHeader();
+                }),
             ),
         );
-        if (owner && count) {
-            header.append(iconButton('fa-file-export', '모두 내보내기', async () => {
-                const visible = getVisible();
-                if (!visible.length) throw new Error('내보낼 로그가 없습니다');
-                const target = await askExportTarget(visible.length);
-                if (target === 'file') downloadMarkdown(visible, `로그 아카이브 - ${owner.name}`);
-                if (target === 'notion') await sendAllToNotion(visible);
-            }));
-        }
     }
 
     function renderChips() {
@@ -550,11 +588,20 @@ async function openArchive() {
             if (entryMonth !== month) list.append(el('div', { className: 'logsave_month', textContent: entryMonth }));
             month = entryMonth;
 
+            // 자동으로 붙은 제목은 본문과 같은 말이므로, 본문만 보여 준다.
+            const isTitled = entry.title !== getAutoTitle(entry.messages);
             const item = el('div', { className: 'logsave_item interactable', tabIndex: 0 },
-                el('div', { className: 'logsave_item_top' }, el('b', { textContent: entry.title }), el('small', { textContent: formatDate(entry.savedAt) })),
-                el('p', { textContent: snippet(entry.messages.at(-1).mes, 120) }),
-                entry.category ? el('span', { className: 'logsave_tag', textContent: entry.category }) : null,
+                el('div', { className: 'logsave_date' },
+                    el('b', { textContent: new Date(entry.savedAt).getDate() }),
+                    el('small', { textContent: formatDate(entry.savedAt, { weekday: 'short' }) }),
+                ),
+                el('div', { className: 'logsave_text' },
+                    isTitled ? el('b', { textContent: entry.title }) : null,
+                    el('p', { textContent: snippet(entry.messages.at(-1).mes, 160) }),
+                    entry.category ? el('span', { className: 'logsave_tag', textContent: entry.category }) : null,
+                ),
             );
+            item.classList.toggle('titled', isTitled);
             item.classList.toggle('selected', entry.id === selectedId);
             item.addEventListener('click', () => select(entry.id));
             list.append(item);
@@ -569,6 +616,7 @@ async function openArchive() {
         category = null;
         search.value = '';
         root.classList.toggle('folders', !owner);
+        root.classList.remove('searching');
         renderRail();
         renderHeader();
         renderChips();
@@ -597,11 +645,23 @@ async function openArchive() {
         }
 
         const field = (key, tag, label) => {
+            const autoTitle = getAutoTitle(entry.messages);
             const input = el(tag, { className: `logsave_input logsave_${key}`, value: entry[key], placeholder: label, title: label });
-            if (tag === 'textarea') input.rows = 1;
+            if (key === 'title' && entry.title === autoTitle) input.value = '';
+            if (tag === 'textarea') {
+                input.rows = 1;
+                input.addEventListener('input', () => growToFit(input));
+            }
+            if (key === 'title') {
+                input.addEventListener('keydown', (event) => {
+                    if (event.key !== 'Enter' || event.isComposing) return;
+                    event.preventDefault();
+                    input.blur();
+                });
+            }
             input.addEventListener('change', () => guard(async () => {
-                const value = key === 'title' ? input.value.trim() || '제목 없음' : input.value.trim();
-                input.value = value;
+                input.value = input.value.trim();
+                const value = key === 'title' ? input.value.replace(/\s+/g, ' ') || autoTitle : input.value;
                 entries = await updateEntry(entry.id, { [key]: value });
                 renderChips();
                 renderList();
@@ -613,19 +673,23 @@ async function openArchive() {
             const text = el('div', { className: 'mes_text' });
             // 실리태번의 메시지 렌더러를 쓰므로 마크다운과 정규식 스크립트, HTML 정화가 똑같이 적용된다.
             text.innerHTML = context.messageFormatting(message.extra?.display_text ?? message.mes, message.name, false, Boolean(message.is_user), -1);
-            const block = el('div', { className: 'logsave_message' }, el('b', { textContent: message.name }), text);
+            // 캐릭터 혼자 말한 로그에서는 이름이 이미 위에 나와 있다.
+            const needsName = entry.messages.length > 1 || message.name !== getOwnerName(entry);
+            const block = el('div', { className: 'logsave_message' }, needsName ? el('b', { textContent: message.name }) : null, text);
             block.classList.toggle('user', Boolean(message.is_user));
             return block;
         });
 
+        const title = field('title', 'textarea', '제목 붙이기');
+        const memo = field('memo', 'textarea', '메모 남기기');
         const page = el('article', { className: 'logsave_page' },
-            field('title', 'input', '제목'),
             el('div', { className: 'logsave_meta' },
-                field('category', 'input', '분류 추가'),
                 el('small', { textContent: formatDate(entry.savedAt, { year: 'numeric', month: 'long', day: 'numeric' }) }),
+                field('category', 'input', '+ 분류'),
                 entry.notionUrl ? el('a', { href: entry.notionUrl, target: '_blank', rel: 'noopener', textContent: '노션에서 열기' }) : null,
             ),
-            field('memo', 'textarea', '메모 남기기'),
+            title,
+            memo,
             ...messages,
         );
         const resize = (step) => {
@@ -644,37 +708,47 @@ async function openArchive() {
         detail.replaceChildren(
             el('div', { className: 'logsave_tools' }, back,
                 el('div', { className: 'logsave_font' }, smaller, el('span', { textContent: '가' }), larger),
-            ),
-            el('div', { className: 'logsave_actions' },
                 iconButton('fa-copy', '복사', () => copyText(current().messages.map(x => x.mes).join('\n\n'))),
-                iconButton('fa-file-arrow-down', '내보내기', () => downloadMarkdown([current()], current().title)),
-                iconButton('fa-paper-plane', '노션', async () => {
-                    if (!await ensureNotion()) return;
-                    if (current().notionUrl && !await Popup.show.confirm('노션에 다시 보내기', '이미 보낸 로그입니다. 새 페이지로 한 번 더 만들까요?')) return;
-                    entries = await sendToNotion(current());
-                    toastr.success('노션으로 보냈습니다');
-                    if (selectedId === entry.id) renderDetail();
-                }),
-                iconButton('fa-reply', '채팅에 넣기', () => restoreEntry(current())),
-                iconButton('fa-trash-can', '삭제', async () => {
-                    if (!await Popup.show.confirm('아카이브에서 삭제', '되돌릴 수 없습니다. 삭제할까요?')) return;
-                    entries = await removeEntry(entry.id);
-                    renderRail();
-                    renderHeader();
-                    renderChips();
-                    selectDefault();
-                }),
+                moreMenu('로그 메뉴',
+                    iconButton('fa-file-arrow-down', '내보내기', () => downloadMarkdown([current()], current().title)),
+                    iconButton('fa-paper-plane', '노션', async () => {
+                        if (!await ensureNotion()) return;
+                        if (current().notionUrl && !await Popup.show.confirm('노션에 다시 보내기', '이미 보낸 로그입니다. 새 페이지로 한 번 더 만들까요?')) return;
+                        entries = await sendToNotion(current());
+                        toastr.success('노션으로 보냈습니다');
+                        if (selectedId === entry.id) renderDetail();
+                    }),
+                    iconButton('fa-reply', '채팅에 넣기', () => restoreEntry(current())),
+                    iconButton('fa-trash-can', '삭제', async () => {
+                        if (!await Popup.show.confirm('아카이브에서 삭제', '되돌릴 수 없습니다. 삭제할까요?')) return;
+                        entries = await removeEntry(entry.id);
+                        renderRail();
+                        renderHeader();
+                        renderChips();
+                        selectDefault();
+                    }),
+                ),
             ),
             el('div', { className: 'logsave_scroll' }, page),
         );
+        growToFit(title);
+        growToFit(memo);
     }
 
     search.addEventListener('input', renderList);
+    // 메뉴 바깥을 누르면 열린 메뉴를 닫는다.
+    root.addEventListener('click', (event) => {
+        for (const menu of root.querySelectorAll('.logsave_more[open]')) {
+            if (!menu.contains(event.target)) menu.open = false;
+        }
+    });
+    root.classList.toggle('logsave_dark', getSettings().dark);
     openOwner(owner);
     const shown = popup.show();
     // 팝업이 첫 버튼에 초점을 주면 집 아이콘이 선택된 것처럼 보인다.
     root.tabIndex = -1;
     root.focus({ preventScroll: true });
+    root.querySelectorAll('.logsave_page textarea').forEach(growToFit);
     await shown;
 }
 

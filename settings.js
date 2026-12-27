@@ -1,6 +1,7 @@
 const DEFAULTS = {
     removal: 'none',
     fontSize: 16,
+    dark: false,
     /** folders는 캐릭터 키마다 노션에 만들어 둔 페이지의 ID를 기억한다. */
     notion: { pageId: '', pageUrl: '', auto: false, folders: {} },
 };

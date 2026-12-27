@@ -4,19 +4,21 @@
  */
 .popup:has(.logsave_archive),
 .popup:has(.logsave_dialog) {
-    --ls-bg: #e9edfa;
+    --ls-bg: #eef1fa;
     --ls-card: #ffffff;
-    --ls-soft: #f4f6fd;
+    --ls-soft: #f3f5fc;
     --ls-line: #dce2f3;
     --ls-ink: #23273d;
     --ls-muted: #636a85;
     --ls-accent: #2f6fdb;
     --ls-accent-soft: #e2ecfd;
-    --ls-shadow: 0 6px 20px rgb(70 90 150 / 9%);
+    --ls-body: #3a3f58;
+    --ls-quote: #2559b8;
+    --ls-shadow: 0 8px 28px rgb(50 65 120 / 16%);
 
     --SmartThemeBodyColor: var(--ls-ink);
-    --SmartThemeEmColor: #59617f;
-    --SmartThemeQuoteColor: #2559b8;
+    --SmartThemeEmColor: var(--ls-body);
+    --SmartThemeQuoteColor: var(--ls-quote);
     --SmartThemeUnderlineColor: #2b7a5b;
     --SmartThemeBorderColor: var(--ls-line);
     --SmartThemeBlurTintColor: var(--ls-bg);
@@ -37,6 +39,22 @@
     padding: 0;
 }
 
+.popup:has(.logsave_dark) {
+    --ls-bg: #171923;
+    --ls-card: #20232f;
+    --ls-soft: #292d3b;
+    --ls-line: #353a4b;
+    --ls-ink: #eceef6;
+    --ls-muted: #a0a6bd;
+    --ls-accent: #8fb4ff;
+    --ls-accent-soft: #2b3856;
+    --ls-body: #cdd1df;
+    --ls-quote: #a4c2ff;
+    --ls-shadow: 0 8px 28px rgb(0 0 0 / 45%);
+
+    color-scheme: dark;
+}
+
 /* 닫기 버튼은 왼쪽 메뉴에 있다. */
 .popup:has(.logsave_archive) .popup-controls {
     display: none;
@@ -52,6 +70,7 @@
 
 .logsave_archive,
 .logsave_dialog {
+    font-family: Pretendard, 'Pretendard Variable', -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans', 'Malgun Gothic', sans-serif;
     font-size: 15px;
     text-align: left;
 }
@@ -128,8 +147,9 @@
     font: inherit;
 }
 
-.logsave_input::placeholder {
-    color: var(--ls-muted);
+.logsave_archive .logsave_input::placeholder,
+.logsave_dialog .logsave_input::placeholder {
+    color: var(--ls-muted) !important;
     opacity: 1;
 }
 
@@ -179,19 +199,75 @@
     opacity: 0.6;
 }
 
+/* ---------- 펼침 메뉴 ---------- */
+
+.logsave_more {
+    position: relative;
+    flex: none;
+}
+
+.logsave_more summary {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    color: var(--ls-muted);
+    list-style: none;
+    cursor: pointer;
+}
+
+.logsave_more summary::-webkit-details-marker {
+    display: none;
+}
+
+.logsave_more summary:hover,
+.logsave_more[open] summary {
+    background: var(--ls-accent-soft);
+    color: var(--ls-accent);
+}
+
+.logsave_menu {
+    position: absolute;
+    z-index: 5;
+    top: 46px;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 180px;
+    padding: 6px;
+    border-radius: 16px;
+    background: var(--ls-card);
+    box-shadow: var(--ls-shadow), 0 0 0 1px var(--ls-line);
+}
+
+.logsave_archive .logsave_menu .logsave_button_plain {
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 44px;
+    color: var(--ls-ink);
+    font-size: 15px;
+}
+
+.logsave_menu i {
+    width: 18px;
+    color: var(--ls-muted);
+    text-align: center;
+}
+
 /* ---------- 전체 틀 ---------- */
 
 .logsave_archive {
     display: grid;
-    grid-template-columns: 64px 350px minmax(0, 1fr);
-    gap: 20px;
+    grid-template-columns: 56px 330px minmax(0, 1fr);
+    gap: 18px;
     height: 100%;
     min-height: 0;
     padding: 20px;
 }
 
 .logsave_archive.folders {
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: 56px minmax(0, 1fr);
 }
 
 .logsave_archive.folders .logsave_filters,
@@ -209,7 +285,7 @@
     min-height: 0;
     padding: 10px 0;
     border-radius: 32px;
-    background: #d6dcef;
+    background: var(--ls-card);
 }
 
 .logsave_people {
@@ -233,21 +309,21 @@
     height: 44px;
     padding: 0;
     border-radius: 50%;
-    color: #4c5371;
+    color: var(--ls-muted);
     font-size: 17px;
 }
 
 .logsave_archive .logsave_rail_button:hover {
-    background: rgb(255 255 255 / 60%);
+    background: var(--ls-soft);
 }
 
 .logsave_archive .logsave_rail_button[aria-current] {
-    background: var(--ls-card);
+    background: var(--ls-accent-soft);
     color: var(--ls-accent);
 }
 
 .logsave_people .logsave_rail_button[aria-current] {
-    box-shadow: 0 0 0 3px var(--ls-accent);
+    box-shadow: 0 0 0 2px var(--ls-card), 0 0 0 4px var(--ls-accent);
 }
 
 /* ---------- 목록 ---------- */
@@ -262,13 +338,16 @@
 
 .logsave_header {
     display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 4px 4px 0;
+    align-items: center;
+    gap: 2px;
+    padding-left: 6px;
 }
 
 .logsave_heading {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    gap: 8px;
     min-width: 0;
 }
 
@@ -276,6 +355,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* 넓은 화면에는 검색 칸이 늘 보인다. */
+.logsave_archive .logsave_find {
+    display: none;
 }
 
 .logsave_filters {
@@ -312,121 +396,107 @@
 
 .logsave_archive .logsave_chip[aria-pressed="true"] {
     background: var(--ls-ink);
-    color: #fff;
+    color: var(--ls-card);
 }
 
 .logsave_list {
     flex: 1;
     min-height: 0;
-    padding: 0 6px 10px 5px;
+    padding: 0 4px 12px 2px;
     overflow-y: auto;
-    scrollbar-color: #bcc5e0 transparent;
+    scrollbar-color: var(--ls-line) transparent;
     scrollbar-width: thin;
 }
 
 .logsave_month {
-    padding: 4px 0 10px 28px;
+    padding: 8px 6px;
     color: var(--ls-muted);
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
 }
 
-/* 카드 왼쪽의 점과 선이 이어져 시간 순서를 보여 준다. */
 .logsave_item {
-    position: relative;
-    margin: 0 0 12px 28px;
-    padding: 14px 16px;
-    border-radius: 16px;
+    display: flex;
+    gap: 14px;
+    margin-bottom: 8px;
+    padding: 14px 16px 14px 12px;
+    border-radius: 18px;
     background: var(--ls-card);
     cursor: pointer;
-    overflow-wrap: anywhere;
-}
-
-.logsave_item::before {
-    content: '';
-    position: absolute;
-    top: 18px;
-    left: -27px;
-    width: 12px;
-    height: 12px;
-    border: 2px solid var(--ls-accent);
-    border-radius: 50%;
-}
-
-.logsave_item::after {
-    content: '';
-    position: absolute;
-    top: 35px;
-    bottom: -25px;
-    left: -22px;
-    width: 2px;
-    border-radius: 2px;
-    background: #a9c3f2;
-}
-
-.logsave_item:last-child::after,
-.logsave_item:has(+ .logsave_month)::after {
-    display: none;
 }
 
 .logsave_item:hover {
-    box-shadow: var(--ls-shadow);
+    box-shadow: 0 0 0 1px var(--ls-line);
 }
 
-.logsave_item_top {
+.logsave_item.selected {
+    box-shadow: 0 0 0 2px var(--ls-accent);
+}
+
+.logsave_date {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-}
-
-.logsave_item_top b {
-    font-size: 16px;
-    line-height: 1.4;
-}
-
-.logsave_item_top small {
     flex: none;
+    flex-direction: column;
+    align-items: center;
+    width: 34px;
+    padding-top: 1px;
+    line-height: 1.25;
 }
 
-.logsave_item p {
-    display: -webkit-box;
-    margin: 5px 0 0;
+.logsave_date b {
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.logsave_date small {
+    font-size: 12px;
+}
+
+.logsave_item.selected .logsave_date b,
+.logsave_item.selected .logsave_date small {
+    color: var(--ls-accent);
+}
+
+.logsave_text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.logsave_text > b {
+    display: block;
+    margin-bottom: 3px;
     overflow: hidden;
-    color: var(--ls-muted);
-    font-size: 14px;
-    line-height: 1.5;
+    font-size: 16px;
+    line-height: 1.45;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.logsave_text p {
+    display: -webkit-box;
+    margin: 0;
+    overflow: hidden;
+    color: var(--ls-body);
+    font-size: 14.5px;
+    line-height: 1.6;
     -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+}
+
+.logsave_item.titled p {
+    color: var(--ls-muted);
     -webkit-line-clamp: 2;
 }
 
 .logsave_tag {
     display: inline-block;
-    margin-top: 9px;
+    margin-top: 8px;
     padding: 2px 10px;
     border-radius: 99px;
     background: var(--ls-accent-soft);
     color: var(--ls-accent);
-    font-size: 13px;
-}
-
-.logsave_item.selected {
-    background: var(--ls-accent);
-    color: #fff;
-}
-
-.logsave_item.selected::before {
-    background: var(--ls-accent);
-    box-shadow: 0 0 0 2px var(--ls-bg), 0 0 0 4px var(--ls-accent);
-}
-
-.logsave_item.selected p,
-.logsave_item.selected small {
-    color: #fff;
-}
-
-.logsave_item.selected .logsave_tag {
-    background: rgb(255 255 255 / 92%);
+    font-size: 12.5px;
 }
 
 /* ---------- 캐릭터 목록 ---------- */
@@ -476,10 +546,8 @@
 /* ---------- 본문 ---------- */
 
 .logsave_detail {
-    display: grid;
-    grid-template-areas: 'tools actions' 'page page';
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-columns: auto 1fr;
+    display: flex;
+    flex-direction: column;
     min-width: 0;
     min-height: 0;
     overflow: hidden;
@@ -487,36 +555,27 @@
     background: var(--ls-card);
 }
 
-.logsave_detail > .logsave_empty {
-    grid-area: 1 / 1 / -1 / -1;
-}
-
-.logsave_tools,
-.logsave_actions {
+.logsave_tools {
     display: flex;
     align-items: center;
-    padding: 12px 14px;
-}
-
-.logsave_tools {
-    grid-area: tools;
-}
-
-.logsave_actions {
-    grid-area: actions;
     justify-content: flex-end;
+    gap: 4px;
+    padding: 10px 14px;
 }
 
 .logsave_archive .logsave_back {
     display: none;
+    margin-right: auto;
 }
 
 .logsave_font {
     display: flex;
     align-items: center;
-    border-radius: 12px;
-    background: var(--ls-soft);
     color: var(--ls-muted);
+}
+
+.logsave_archive .logsave_font .logsave_button_plain {
+    padding: 0 11px;
 }
 
 .logsave_font .logsave_button_plain span {
@@ -524,9 +583,10 @@
 }
 
 .logsave_scroll {
-    grid-area: page;
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
-    scrollbar-color: #bcc5e0 transparent;
+    scrollbar-color: var(--ls-line) transparent;
     scrollbar-width: thin;
 }
 
@@ -536,53 +596,79 @@
     padding: 10px 32px 48px;
 }
 
-/* 제목은 눌러서 고칠 수 있지만, 누르기 전에는 글처럼 보이게 한다. */
-.logsave_archive .logsave_title {
-    margin-left: -12px;
-    padding: 4px 12px;
-    font-size: 26px;
-    font-weight: 700;
+/* 눌러서 고칠 수 있지만, 누르기 전에는 글처럼 보이게 한다. */
+.logsave_page textarea.logsave_input {
+    display: block;
+    min-height: 0;
+    overflow: hidden;
+    resize: none;
 }
 
-.logsave_archive .logsave_title:hover,
-.logsave_archive .logsave_title:focus {
+.logsave_archive .logsave_title {
+    padding: 2px 0;
+    border: 0;
+    border-radius: 6px;
+    font-size: 25px;
+    font-weight: 700;
+    line-height: 1.4;
+    word-break: keep-all;
+}
+
+/* 아직 쓰지 않은 칸은 작은 글씨로만 남겨 본문을 밀어내지 않는다. */
+.logsave_archive .logsave_title:placeholder-shown {
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.logsave_archive .logsave_memo {
+    margin-top: 10px;
+    padding: 12px 16px;
     background-color: var(--ls-soft);
+    line-height: 1.6;
+}
+
+.logsave_archive .logsave_memo:placeholder-shown {
+    margin-top: 2px;
+    padding: 2px 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
 }
 
 .logsave_meta {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    margin: 6px 0 16px;
+    gap: 10px;
+    margin-bottom: 8px;
 }
 
 .logsave_archive .logsave_category {
-    width: auto;
-    min-width: 6.5em;
-    max-width: 16em;
-    min-height: 32px;
-    padding: 3px 14px;
+    width: 8em;
+    min-height: 28px;
+    padding: 1px 12px;
     border-radius: 99px;
     background-color: var(--ls-accent-soft);
     color: var(--ls-accent);
-    font-size: 14px;
-    field-sizing: content;
+    font-size: 13px;
 }
 
-.logsave_archive .logsave_category::placeholder {
-    color: var(--ls-accent);
+/* 지원하는 브라우저에서는 글자 길이에 맞춘다. */
+@supports (field-sizing: content) {
+    .logsave_archive .logsave_category {
+        width: auto;
+        max-width: 16em;
+        field-sizing: content;
+    }
 }
 
-.logsave_archive .logsave_memo {
-    margin-bottom: 14px;
-    background-color: var(--ls-soft);
-    line-height: 1.6;
-    field-sizing: content;
-    resize: vertical;
+.logsave_archive .logsave_category:placeholder-shown {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--ls-line);
 }
 
 .logsave_message {
-    padding: 14px 0;
+    margin-top: 22px;
     overflow-wrap: anywhere;
 }
 
@@ -594,7 +680,8 @@
 
 .logsave_message .mes_text {
     padding: 0;
-    color: var(--ls-ink);
+    color: var(--ls-body);
+    font-family: inherit;
     font-size: var(--logsave-font-size);
     line-height: 1.85;
     word-break: keep-all;
@@ -608,21 +695,74 @@
     margin-bottom: 0;
 }
 
+/* 한글에는 기울임 글꼴이 없어 억지로 눕힌 글자가 된다. 지문은 바로 세우고 대사를 색으로 구분한다. */
+.logsave_message .mes_text em,
+.logsave_message .mes_text i {
+    font-style: normal;
+}
+
+.logsave_message .mes_text strong {
+    color: var(--ls-ink);
+}
+
+.logsave_message .mes_text q {
+    font-weight: 500;
+}
+
+.logsave_message .mes_text img {
+    max-width: 100%;
+    border-radius: 12px;
+}
+
+/* 상태창으로 자주 쓰이는 코드 블록 */
+.logsave_message .mes_text pre {
+    margin: 0 0 1em;
+    padding: 14px 16px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--ls-soft);
+}
+
+.logsave_message .mes_text pre code {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ls-body);
+    font-family: inherit;
+    font-size: 0.93em;
+    line-height: 1.75;
+    white-space: pre-wrap;
+}
+
 /* 본문에 이미 따옴표가 있으므로 브라우저가 q 태그에 덧붙이는 것을 뺀다. */
 .logsave_message q::before,
 .logsave_message q::after {
     content: none;
 }
 
+/* 내가 쓴 글은 옆줄로만 구분해 답변보다 앞서 보이지 않게 한다. */
 .logsave_message.user {
-    margin: 4px 0 8px;
-    padding: 14px 18px;
-    border-radius: 16px;
-    background: var(--ls-soft);
+    padding: 2px 0 2px 16px;
+    border-left: 3px solid var(--ls-line);
 }
 
-.logsave_message.user > b {
+.logsave_message.user .mes_text {
     color: var(--ls-muted);
+}
+
+.logsave_message > b {
+    color: var(--ls-ink);
+}
+
+/* 입력칸은 확대를 막으려 16px이어도, 안내 글씨는 작게 보인다. */
+.logsave_page .logsave_input::placeholder {
+    font-size: 14px;
+    font-weight: 400;
+}
+
+.logsave_page .logsave_title:placeholder-shown,
+.logsave_page .logsave_memo:placeholder-shown {
+    line-height: 1.5;
 }
 
 /* ---------- 저장 창 ---------- */
@@ -723,7 +863,7 @@
 
 .popup:has(.logsave_dialog) .popup-controls .popup-button-ok {
     background: var(--ls-accent);
-    color: #fff;
+    color: var(--ls-card);
 }
 
 /* ---------- 노션 ---------- */
@@ -792,21 +932,43 @@
     .logsave_archive.folders {
         grid-template-rows: auto minmax(0, 1fr);
         grid-template-columns: minmax(0, 1fr);
-        gap: 14px;
-        padding: 12px 14px 0;
+        gap: 6px;
+        padding: 8px 14px 0;
     }
 
     .logsave_rail {
         flex-direction: row;
-        padding: 6px 8px;
+        gap: 6px;
+        padding: 0;
+        background: none;
     }
 
     .logsave_people {
         flex-direction: row;
         width: auto;
         min-width: 0;
-        padding: 4px;
+        padding: 6px;
         overflow-x: auto;
+    }
+
+    .logsave_people .logsave_rail_button[aria-current] {
+        box-shadow: 0 0 0 2px var(--ls-bg), 0 0 0 4px var(--ls-accent);
+    }
+
+    .logsave_side {
+        gap: 8px;
+    }
+
+    .logsave_archive .logsave_find {
+        display: inline-flex;
+    }
+
+    .logsave_find span {
+        display: none;
+    }
+
+    .logsave_archive:not(.searching) .logsave_filters .logsave_input {
+        display: none;
     }
 
     .logsave_archive:not(.reading) .logsave_detail,
@@ -826,43 +988,19 @@
     }
 
     .logsave_detail {
-        grid-template-areas: 'tools' 'page' 'actions';
-        grid-template-rows: auto minmax(0, 1fr) auto;
-        grid-template-columns: minmax(0, 1fr);
         border-radius: 0;
     }
 
     .logsave_tools {
-        justify-content: space-between;
-        padding: 10px 12px;
+        padding: 8px 10px;
     }
 
     .logsave_archive .logsave_back {
         display: inline-flex;
     }
 
-    /* 엄지로 누르기 쉽게 아래쪽 막대로 옮긴다. */
-    .logsave_actions {
-        justify-content: stretch;
-        padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-        box-shadow: 0 -4px 20px rgb(70 90 150 / 12%);
-    }
-
-    .logsave_archive .logsave_actions .logsave_button_plain {
-        flex: 1;
-        flex-direction: column;
-        gap: 4px;
-        min-height: 50px;
-        padding: 0 4px;
-        font-size: 12px;
-    }
-
-    .logsave_archive .logsave_actions i {
-        font-size: 17px;
-    }
-
     .logsave_page {
-        padding: 4px 20px 32px;
+        padding: 6px 22px calc(40px + env(safe-area-inset-bottom));
     }
 
     .logsave_archive .logsave_title {
