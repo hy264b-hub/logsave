@@ -59,13 +59,6 @@ export function getHue(ownerKey) {
     return hues.get(ownerKey);
 }
 
-/** 같은 분류는 언제나 같은 색이 되게 한다. */
-export function getCategoryHue(category) {
-    let hash = 0;
-    for (const char of category) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
-    return (hash % 12) * 30;
-}
-
 /** 로그에서 캐릭터의 대사 한 줄을 고른다. */
 export function pickQuote(entries, attempts = 12) {
     for (let i = 0; i < attempts && entries.length; i++) {

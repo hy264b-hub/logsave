@@ -1,6 +1,6 @@
 import * as notion from './notion.js';
 import { getSettings, saveSettings } from './settings.js';
-import { getCategoryHue, getHue, getImageUrl, paintStatusBar, pickQuote } from './theme.js';
+import { getHue, getImageUrl, paintStatusBar, pickQuote } from './theme.js';
 import { addEntry, loadEntries, moveOwner, removeEntry, updateEntry } from './storage.js';
 
 const getContext = () => SillyTavern.getContext();
@@ -650,7 +650,6 @@ async function openArchive() {
         const label = (value) => value === null ? '전체' : value === STARRED ? '★ 즐겨찾기' : value || NO_CATEGORY;
         chips.replaceChildren(...options.map(value => {
             const chip = el('button', { type: 'button', className: 'logsave_chip', textContent: label(value) });
-            if (typeof value === 'string' && value) chip.style.setProperty('--ls-tag', String(getCategoryHue(value)));
             chip.setAttribute('aria-pressed', String(value === category));
             chip.addEventListener('click', () => {
                 category = value;
@@ -765,10 +764,6 @@ async function openArchive() {
             ),
         );
         item.dataset.id = entry.id;
-        if (entry.category) {
-            item.classList.add('tagged');
-            item.style.setProperty('--ls-tag', String(getCategoryHue(entry.category)));
-        }
         item.classList.toggle('titled', isTitled);
         item.addEventListener('click', () => read(entry.id));
         return item;
