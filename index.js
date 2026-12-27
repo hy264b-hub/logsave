@@ -450,7 +450,7 @@ async function restoreEntry(entry) {
 
 // ---------------------------------------------------------------- 아카이브 창
 
-/** 목록을 한 번에 그리는 개수. 아래로 내리면 이어서 그린다. */
+/** 한 달 안에서 한 번에 그리는 개수. 아래로 내리면 이어서 그린다. */
 const PAGE_SIZE = 40;
 /** 분류 자리에 들어가는, 즐겨찾기만 보기 */
 const STARRED = Symbol('starred');
@@ -464,6 +464,10 @@ async function openArchive() {
     let selectedId = null;
     /** 고른 분류. null이면 전체 */
     let category = null;
+    /** 직접 펼치거나 접은 달. 손대지 않으면 가장 최근 달만 펼친다. */
+    const openMonths = new Map();
+    /** 글을 읽으러 가기 전에 보던 자리 */
+    let listScroll = 0;
     /** 지금 보고 있는 캐릭터. null이면 캐릭터 목록을 보여 준다. */
     let owner = getOwner();
     if (owner.key === 'none') owner = null;
@@ -615,28 +619,55 @@ async function openArchive() {
         if (!folders.length) list.append(empty('fa-box-open', EMPTY_TEXT));
     }
 
-    /** 아직 그리지 않은 로그 */
-    let pending = [];
-    let lastMonth = '';
+    /** 펼친 달마다, 아직 그리지 않은 로그를 이어서 그리는 함수 */
+    let sections = [];
 
     function renderList() {
         if (!owner) return renderFolders();
-        pending = getVisible();
-        lastMonth = '';
-        list.replaceChildren();
-        if (!pending.length) {
+        const query = search.value.trim().toLowerCase();
+        const months = new Map();
+        for (const entry of getVisible()) {
+            const date = new Date(entry.savedAt);
+            const month = `${date.getFullYear()}년 ${date.getMonth() + 1}월`;
+            if (!months.has(month)) months.set(month, []);
+            months.get(month).push(entry);
+        }
+        sections = [];
+        // 찾는 중에는 결과가 접힌 달에 숨지 않게 모두 펼친다.
+        list.replaceChildren(...[...months].map(([month, items], i) =>
+            createSection(month, items, query, Boolean(query) || (openMonths.get(month) ?? i === 0))));
+        if (!months.size) {
             list.append(getOwn().length ? empty('fa-magnifying-glass', '조건에 맞는 로그가 없습니다.') : empty('fa-box-open', EMPTY_TEXT));
         }
-        renderMore();
     }
 
-    function renderMore(count = PAGE_SIZE) {
-        const query = search.value.trim().toLowerCase();
-        for (const entry of pending.splice(0, count)) {
-            const month = formatDate(entry.savedAt, { year: 'numeric', month: 'long' });
-            if (month !== lastMonth) list.append(el('div', { className: 'logsave_month', textContent: month }));
-            lastMonth = month;
-            list.append(createItem(entry, query));
+    function createSection(month, items, query, isOpen) {
+        const grid = el('div', { className: 'logsave_grid' });
+        const header = el('button', { type: 'button', className: 'logsave_month' },
+            el('i', { className: 'fa-solid fa-chevron-down' }), el('b', { textContent: month }), el('small', { textContent: `${items.length}개` }),
+        );
+        const node = el('div', {}, header, grid);
+        const section = { node, isOpen, pending: [...items] };
+        section.renderMore = () => grid.append(...section.pending.splice(0, PAGE_SIZE).map(entry => createItem(entry, query)));
+        const update = () => {
+            header.setAttribute('aria-expanded', String(section.isOpen));
+            grid.hidden = !section.isOpen;
+            if (section.isOpen && !grid.childElementCount) section.renderMore();
+        };
+        header.addEventListener('click', () => {
+            section.isOpen = !section.isOpen;
+            openMonths.set(month, section.isOpen);
+            update();
+        });
+        update();
+        sections.push(section);
+        return node;
+    }
+
+    function renderVisibleRest() {
+        const limit = list.getBoundingClientRect().bottom + 800;
+        for (const section of sections) {
+            if (section.isOpen && section.pending.length && section.node.getBoundingClientRect().bottom < limit) section.renderMore();
         }
     }
 
@@ -644,20 +675,16 @@ async function openArchive() {
         // 자동으로 붙은 제목은 본문과 같은 말이므로, 본문만 보여 준다.
         const isTitled = entry.title !== getAutoTitle(entry.messages);
         const item = el('div', { className: 'logsave_item interactable', tabIndex: 0 },
-            el('div', { className: 'logsave_date' },
-                el('b', { textContent: new Date(entry.savedAt).getDate() }),
-                el('small', { textContent: formatDate(entry.savedAt, { weekday: 'short' }) }),
-                entry.starred ? el('i', { className: 'fa-solid fa-star', title: '즐겨찾기' }) : null,
-            ),
-            el('div', { className: 'logsave_text' },
-                isTitled ? el('b', {}, ...highlight(entry.title, query)) : null,
-                el('p', {}, ...highlight(snippetAround(entry.messages, query, 160), query)),
+            isTitled ? el('b', {}, ...highlight(entry.title, query)) : null,
+            el('p', {}, ...highlight(snippetAround(entry.messages, query, 160), query)),
+            el('div', { className: 'logsave_foot' },
+                el('small', { textContent: formatDate(entry.savedAt, { day: 'numeric', weekday: 'short' }) }),
                 entry.category ? el('span', { className: 'logsave_tag', textContent: entry.category }) : null,
+                entry.starred ? el('i', { className: 'fa-solid fa-star', title: '즐겨찾기' }) : null,
             ),
         );
         item.dataset.id = entry.id;
         item.classList.toggle('titled', isTitled);
-        item.classList.toggle('selected', entry.id === selectedId);
         item.addEventListener('click', () => select(entry.id));
         return item;
     }
@@ -678,6 +705,7 @@ async function openArchive() {
     function openOwner(next) {
         owner = next;
         category = null;
+        openMonths.clear();
         search.value = '';
         root.classList.toggle('folders', !owner);
         root.classList.remove('searching');
@@ -685,29 +713,37 @@ async function openArchive() {
         renderHeader();
         renderChips();
         renderList();
-        selectDefault();
+        select(null);
         list.scrollTop = 0;
     }
 
-    /** 넓은 화면에서는 본문 칸을 비워 두지 않고 첫 로그를 펼친다. 휴대폰에서는 목록부터 보여 준다. */
-    function selectDefault() {
-        const isWide = window.matchMedia('(min-width: 769px)').matches;
-        select(isWide ? getVisible()[0]?.id ?? null : null);
-    }
-
     function select(id) {
+        if (selectedId === null) listScroll = list.scrollTop;
         selectedId = id;
         root.classList.toggle('reading', id !== null);
-        for (const item of list.querySelectorAll('.logsave_item')) item.classList.toggle('selected', item.dataset.id === id);
         renderDetail();
+        if (id === null) list.scrollTop = listScroll;
+    }
+
+    /** 목록에 보이던 순서대로 앞뒤 글로 넘어간다. */
+    function createPager(entry) {
+        const visible = getVisible();
+        const index = visible.findIndex(x => x.id === entry.id);
+        const link = (target, label, className) => {
+            if (!target) return el('span');
+            const button = el('button', { type: 'button', className }, el('small', { textContent: label }), el('span', { textContent: target.title }));
+            button.addEventListener('click', () => select(target.id));
+            return button;
+        };
+        return el('nav', { className: 'logsave_pager' },
+            link(index > 0 ? visible[index - 1] : null, '← 최근 글', 'logsave_newer'),
+            link(index >= 0 ? visible[index + 1] : null, '지난 글 →', 'logsave_older'),
+        );
     }
 
     function renderDetail() {
         const entry = entries.find(x => x.id === selectedId);
-        if (!entry) {
-            detail.replaceChildren(empty('fa-book-open', '읽을 로그를 고르세요.'));
-            return;
-        }
+        if (!entry) return detail.replaceChildren();
 
         const field = (key, tag, label) => {
             const autoTitle = getAutoTitle(entry.messages);
@@ -755,6 +791,7 @@ async function openArchive() {
             title,
             memo,
             ...messages,
+            createPager(entry),
         );
         const resize = (step) => {
             const fontSize = Math.min(FONT_MAX, Math.max(FONT_MIN, getSettings().fontSize + step));
@@ -799,7 +836,7 @@ async function openArchive() {
                         renderHeader();
                         renderChips();
                         renderList();
-                        selectDefault();
+                        select(null);
                     }),
                 ),
             ),
@@ -818,9 +855,7 @@ async function openArchive() {
             list.scrollTop = 0;
         }, 150);
     });
-    list.addEventListener('scroll', () => {
-        if (owner && pending.length && list.scrollTop + list.clientHeight > list.scrollHeight - 800) renderMore();
-    });
+    list.addEventListener('scroll', renderVisibleRest);
     // 메뉴 바깥을 누르면 열린 메뉴를 닫는다.
     root.addEventListener('click', (event) => {
         for (const menu of root.querySelectorAll('.logsave_more[open]')) {
