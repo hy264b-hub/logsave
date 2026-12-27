@@ -101,6 +101,17 @@ async function storeEntry(entry) {
 
 // ---------------------------------------------------------------- 채팅에서 옮기기
 
+/** @param {number} [swipeIndex] 주면 그 스와이프만 지운다 */
+async function deleteFromChat(id, swipeIndex) {
+    const context = getContext();
+    if (context.deleteMessage) return await context.deleteMessage(id, swipeIndex);
+
+    // 1.13 이하에는 deleteMessage가 없다.
+    if (swipeIndex === undefined) return await context.executeSlashCommandsWithOptions(`/cut ${id}`);
+    const { deleteSwipe } = await import('/script.js');
+    await deleteSwipe(swipeIndex, id);
+}
+
 /**
  * @param {number[]} ids 저장할 메시지 번호
  * @param {'message'|'swipe'|'none'} removal 저장한 뒤 채팅에서 지울 범위
@@ -141,11 +152,11 @@ async function archiveMessages(ids, { title, category, removal }) {
     }
 
     if (removal === 'swipe') {
-        await context.deleteMessage(sorted.at(-1), swipeIndex);
+        await deleteFromChat(sorted.at(-1), swipeIndex);
     } else {
         // 뒤에서부터 지워야 앞쪽 번호가 밀리지 않는다.
         for (const id of [...sorted].reverse()) {
-            await context.deleteMessage(id);
+            await deleteFromChat(id);
         }
         if (originals.some(message => getContext().chat.includes(message))) {
             toastr.warning('저장은 했지만, 화면에 없는 메시지는 지우지 못했습니다.', '로그 아카이브');
@@ -304,7 +315,7 @@ async function ensureNotion() {
 /** @returns {Promise<boolean>} 연결을 확인하고 저장했는지 */
 async function openNotionSettings() {
     if (!notion.isSupported()) {
-        throw new Error('노션 연동에는 더 새로운 실리태번이 필요합니다. 실리태번을 업데이트해 주세요');
+        throw new Error('노션 연동은 실리태번 1.20.0부터 됩니다. 실리태번을 업데이트해 주세요');
     }
     const { Popup, POPUP_TYPE, POPUP_RESULT } = getContext();
     const settings = getSettings().notion;
