@@ -1,3 +1,10 @@
+@font-face {
+    font-family: 'Logsave Pretendard';
+    src: url('fonts/PretendardVariable.woff2') format('woff2');
+    font-weight: 45 920;
+    font-display: swap;
+}
+
 /*
  * 어떤 실리태번 테마에서도 똑같이 읽히도록 자체 색을 쓴다.
  * SmartTheme 변수도 이 창 안에서만 바꿔서, 본문의 대사와 지문 색이 밝은 배경에 맞게 나온다.
@@ -55,6 +62,43 @@
     color-scheme: dark;
 }
 
+/*
+ * 캐릭터 그림에서 뽑은 색(--ls-hue)으로 화면 전체를 물들인다.
+ * 밝기를 고정하고 색상만 바꾸므로 어떤 색이 와도 글씨가 또렷하다.
+ * 위의 고정 색은 oklch()를 모르는 오래된 브라우저에서 쓰인다.
+ */
+@supports (color: oklch(0.5 0.1 200)) {
+    .popup:has(.logsave_archive),
+    .popup:has(.logsave_dialog) {
+        --ls-hue: 280;
+        --ls-bg: oklch(0.965 0.016 var(--ls-hue));
+        --ls-card: oklch(0.998 0.002 var(--ls-hue));
+        --ls-soft: oklch(0.968 0.014 var(--ls-hue));
+        --ls-line: oklch(0.905 0.024 var(--ls-hue));
+        --ls-ink: oklch(0.27 0.035 var(--ls-hue));
+        --ls-muted: oklch(0.5 0.035 var(--ls-hue));
+        --ls-accent: oklch(0.52 0.14 var(--ls-hue));
+        --ls-accent-soft: oklch(0.935 0.036 var(--ls-hue));
+        --ls-body: oklch(0.36 0.028 var(--ls-hue));
+        --ls-quote: oklch(0.48 0.135 var(--ls-hue));
+        --ls-shadow: 0 10px 30px oklch(0.45 0.08 var(--ls-hue) / 16%);
+    }
+
+    .popup:has(.logsave_dark) {
+        --ls-bg: oklch(0.2 0.022 var(--ls-hue));
+        --ls-card: oklch(0.255 0.026 var(--ls-hue));
+        --ls-soft: oklch(0.295 0.03 var(--ls-hue));
+        --ls-line: oklch(0.36 0.03 var(--ls-hue));
+        --ls-ink: oklch(0.95 0.012 var(--ls-hue));
+        --ls-muted: oklch(0.74 0.025 var(--ls-hue));
+        --ls-accent: oklch(0.81 0.1 var(--ls-hue));
+        --ls-accent-soft: oklch(0.34 0.055 var(--ls-hue));
+        --ls-body: oklch(0.87 0.014 var(--ls-hue));
+        --ls-quote: oklch(0.84 0.085 var(--ls-hue));
+        --ls-shadow: 0 10px 30px rgb(0 0 0 / 40%);
+    }
+}
+
 /* 닫기 버튼은 왼쪽 메뉴에 있다. */
 .popup:has(.logsave_archive) .popup-controls {
     display: none;
@@ -70,7 +114,7 @@
 
 .logsave_archive,
 .logsave_dialog {
-    font-family: Pretendard, 'Pretendard Variable', -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans', 'Malgun Gothic', sans-serif;
+    font-family: 'Logsave Pretendard', -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans', 'Malgun Gothic', sans-serif;
     font-size: 15px;
     text-align: left;
 }
@@ -78,9 +122,12 @@
 .logsave_archive,
 .logsave_dialog {
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    letter-spacing: -0.01em;
 }
 
-.logsave_list,
+.logsave_side,
 .logsave_scroll {
     overscroll-behavior: contain;
 }
@@ -276,6 +323,8 @@
 /* ---------- 전체 틀 ---------- */
 
 .logsave_archive {
+    position: relative;
+    overflow: hidden;
     display: grid;
     grid-template-columns: 56px minmax(0, 1fr);
     gap: 18px;
@@ -292,6 +341,18 @@
 }
 
 /* ---------- 왼쪽 메뉴 ---------- */
+
+/* 그림 위에 놓이도록 층을 올린다. */
+.logsave_rail,
+.logsave_side,
+.logsave_detail {
+    position: relative;
+    z-index: 1;
+}
+
+.logsave_archive.reading .logsave_hero {
+    display: none;
+}
 
 .logsave_rail {
     display: flex;
@@ -347,18 +408,50 @@
 /* ---------- 목록 ---------- */
 
 .logsave_side {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
     min-width: 0;
     min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+
+/* ---------- 캐릭터 그림 ---------- */
+
+/* 그림의 아래쪽을 투명하게 풀어 배경과 이어지게 한다. */
+.logsave_hero {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: min(420px, 100%);
+    height: 250px;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent 96%), linear-gradient(to right, transparent, #000 45%);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to bottom, #000 25%, transparent 96%), linear-gradient(to right, transparent, #000 45%);
+    mask-composite: intersect;
+}
+
+.logsave_hero .logsave_avatar {
+    height: 100%;
+    aspect-ratio: auto;
+    background: linear-gradient(135deg, var(--ls-accent-soft), var(--ls-bg));
+    color: transparent;
+}
+
+.logsave_avatar .logsave_full {
+    opacity: 0;
+    transition: opacity 0.35s;
+}
+
+.logsave_avatar .logsave_full.loaded {
+    opacity: 1;
 }
 
 .logsave_header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 2px;
-    padding-left: 6px;
+    padding: 64px 4px 14px;
 }
 
 .logsave_heading {
@@ -369,10 +462,49 @@
     min-width: 0;
 }
 
-.logsave_heading h3 {
+.logsave_archive .logsave_heading h3 {
     overflow: hidden;
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.logsave_heading small {
+    flex: none;
+    font-weight: 600;
+}
+
+.folders .logsave_header {
+    padding-top: 12px;
+}
+
+.logsave_archive.folders .logsave_heading h3 {
+    font-size: 23px;
+    white-space: normal;
+    word-break: keep-all;
+}
+
+.logsave_archive .logsave_quote {
+    flex: 0 0 100%;
+    padding: 4px 0;
+    overflow: hidden;
+    color: var(--ls-quote);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.5;
+    text-align: left;
+    text-overflow: ellipsis;
+}
+
+/* 그림 위에서도 단추가 또렷하게 보이게 한다. */
+.logsave_archive .logsave_header .logsave_find,
+.logsave_header .logsave_more summary {
+    margin-left: 6px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--ls-card) 80%, transparent);
+    color: var(--ls-ink);
 }
 
 /* 넓은 화면에는 검색 칸이 늘 보인다. */
@@ -381,9 +513,20 @@
 }
 
 .logsave_filters {
+    position: sticky;
+    z-index: 3;
+    top: 0;
     display: flex;
     flex-direction: column;
     gap: 10px;
+    padding: 8px 2px;
+    border-radius: 0 0 18px 18px;
+}
+
+.logsave_filters.stuck {
+    background: color-mix(in srgb, var(--ls-bg) 90%, transparent);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
 }
 
 .logsave_chips {
@@ -391,6 +534,8 @@
     flex: none;
     flex-wrap: wrap;
     gap: 6px;
+    margin: -4px;
+    padding: 4px 4px 10px;
     max-height: 116px;
     overflow: auto;
     scrollbar-width: none;
@@ -417,17 +562,14 @@
 }
 
 .logsave_archive .logsave_chip[aria-pressed="true"] {
-    background: var(--ls-ink);
-    color: var(--ls-card);
+    background: oklch(0.52 0.13 var(--ls-tag, var(--ls-hue)));
+    box-shadow: 0 4px 12px oklch(0.52 0.13 var(--ls-tag, var(--ls-hue)) / 30%);
+    color: #fff;
+    font-weight: 600;
 }
 
 .logsave_list {
-    flex: 1;
-    min-height: 0;
-    padding: 0 4px 12px 2px;
-    overflow-y: auto;
-    scrollbar-color: var(--ls-line) transparent;
-    scrollbar-width: thin;
+    padding: 0 2px 24px;
 }
 
 .logsave_archive .logsave_month {
@@ -448,11 +590,14 @@
 }
 
 .logsave_month b {
-    font-size: 16px;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
 }
 
 .logsave_month i {
     width: 14px;
+    margin-left: auto;
     color: var(--ls-muted);
     font-size: 12px;
     transition: transform 0.15s;
@@ -478,10 +623,35 @@
     flex-direction: column;
     min-width: 0;
     padding: 16px;
-    border-radius: 18px;
+    border-radius: 20px;
     background: var(--ls-card);
+    box-shadow: 0 2px 10px oklch(0.45 0.08 var(--ls-hue) / 7%);
     cursor: pointer;
     overflow-wrap: anywhere;
+    transition: transform 0.15s, box-shadow 0.15s;
+}
+
+/* 분류마다 정해진 색으로 은은하게 물든다. */
+.logsave_item.tagged {
+    background: linear-gradient(165deg, var(--ls-card) 35%, oklch(0.945 0.04 var(--ls-tag)));
+}
+
+.logsave_dark .logsave_item.tagged {
+    background: linear-gradient(165deg, var(--ls-card) 35%, oklch(0.33 0.05 var(--ls-tag)));
+}
+
+.logsave_dark .logsave_item {
+    box-shadow: none;
+}
+
+.logsave_item.tagged .logsave_tag {
+    background: oklch(0.9 0.055 var(--ls-tag));
+    color: oklch(0.42 0.11 var(--ls-tag));
+}
+
+.logsave_dark .logsave_item.tagged .logsave_tag {
+    background: oklch(0.42 0.07 var(--ls-tag));
+    color: oklch(0.92 0.05 var(--ls-tag));
 }
 
 @media (hover: hover) {
@@ -568,36 +738,45 @@
 }
 
 .logsave_folder {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-    padding: 10px 10px 14px;
-    border-radius: 20px;
-    background: var(--ls-card);
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 3 / 4;
+    border-radius: 24px;
+    box-shadow: var(--ls-shadow);
     cursor: pointer;
-    overflow-wrap: anywhere;
-}
-
-@media (hover: hover) {
-    .logsave_folder:hover {
-        box-shadow: var(--ls-shadow);
-    }
+    transition: transform 0.15s;
 }
 
 .logsave_folder .logsave_avatar {
-    margin-bottom: 8px;
-    border-radius: 14px;
-    font-size: 40px;
+    height: 100%;
+    aspect-ratio: auto;
+    background: linear-gradient(160deg, oklch(0.85 0.08 var(--ls-hue)), oklch(0.66 0.13 var(--ls-hue)));
+    color: rgb(255 255 255 / 85%);
+    font-size: 56px;
 }
 
-.logsave_folder b,
-.logsave_folder small {
-    padding: 0 4px;
+.logsave_caption {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 44px 16px 14px;
+    background: linear-gradient(transparent, oklch(0.25 0.07 var(--ls-hue) / 85%));
+    color: #fff;
 }
 
-.logsave_folder b {
-    font-size: 16px;
+.logsave_caption b {
+    overflow: hidden;
+    font-size: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.logsave_archive .logsave_caption small {
+    color: rgb(255 255 255 / 85%);
 }
 
 /* ---------- 본문 ---------- */
@@ -655,6 +834,12 @@
     max-width: 720px;
     margin: 0 auto;
     padding: 10px 32px 48px;
+}
+
+.logsave_meta .logsave_avatar {
+    flex: none;
+    width: 36px;
+    border-radius: 50%;
 }
 
 /* 눌러서 고칠 수 있지만, 누르기 전에는 글처럼 보이게 한다. */
@@ -1012,6 +1197,30 @@
     cursor: pointer;
 }
 
+/* ---------- 움직임 ---------- */
+
+@keyframes logsave_rise {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .logsave_item,
+    .logsave_folder,
+    .logsave_page,
+    .logsave_header {
+        animation: logsave_rise 0.35s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+    }
+
+    .logsave_item:nth-child(2) { animation-delay: 0.03s; }
+    .logsave_item:nth-child(3) { animation-delay: 0.06s; }
+    .logsave_item:nth-child(4) { animation-delay: 0.09s; }
+    .logsave_item:nth-child(5) { animation-delay: 0.12s; }
+    .logsave_item:nth-child(n + 6) { animation-delay: 0.15s; }
+}
+
 /* ---------- 휴대폰: 화면을 가득 채우고 목록과 본문을 하나씩 보여 준다 ---------- */
 
 @media screen and (max-width: 768px), screen and (max-height: 500px) {
@@ -1043,6 +1252,22 @@
         background: none;
     }
 
+    .logsave_archive .logsave_rail > .logsave_rail_button {
+        background: color-mix(in srgb, var(--ls-card) 80%, transparent);
+        color: var(--ls-ink);
+    }
+
+    .logsave_hero {
+        width: 100%;
+        height: 330px;
+        -webkit-mask-image: linear-gradient(to bottom, #000 24%, rgb(0 0 0 / 22%) 54%, transparent 78%);
+        mask-image: linear-gradient(to bottom, #000 24%, rgb(0 0 0 / 22%) 54%, transparent 78%);
+    }
+
+    .logsave_header {
+        padding-top: 112px;
+    }
+
     .logsave_people {
         flex-direction: row;
         width: auto;
@@ -1058,10 +1283,6 @@
     /* 세로 공간이 귀하므로 한 줄로 두고 옆으로 넘긴다. */
     .logsave_chips {
         flex-wrap: nowrap;
-    }
-
-    .logsave_side {
-        gap: 8px;
     }
 
     .logsave_archive .logsave_find {

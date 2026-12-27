@@ -54,3 +54,7 @@ https://github.com/hy264b-hub/logsave
 `data/<사용자>/user/files/` 폴더에 저장한 달마다 `logsave-2026-12.json`처럼 나뉘어 저장됩니다. 1.1.0까지 저장한 로그는 `logsave-archive.json`에 그대로 있습니다. 확장을 지워도 남습니다. 백업하려면 `logsave-`로 시작하는 파일을 모두 복사하세요.
 
 여러 기기에서 동시에 저장하면 한쪽이 누락될 수 있습니다.
+
+## 글꼴
+
+[Pretendard](https://github.com/orioncactus/pretendard)를 함께 담았습니다. SIL Open Font License 1.1을 따르며 전문은 `fonts/LICENSE.txt`에 있습니다.
